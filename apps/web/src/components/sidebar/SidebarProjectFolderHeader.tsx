@@ -21,7 +21,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
 
-const FOLDER_DOT_CLASS_NAME = {
+export const FOLDER_DOT_CLASS_NAME = {
   attention: "bg-warning",
   failed: "bg-error",
   unread: "bg-success",

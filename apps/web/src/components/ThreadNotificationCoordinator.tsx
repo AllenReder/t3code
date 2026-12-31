@@ -595,13 +595,13 @@ export function startThreadNotifications(
       },
       mSource,
     );
-    const keys = useUiStateStore.getState().sidebarProjectScopeKeys;
-    scopedProjectKeys = resolveSidebarProjectScope({
+    const scope = resolveSidebarProjectScope({
       groups,
-      keys,
-      settings,
+      keys: useUiStateStore.getState().sidebarProjectScopeKeys,
       profiles: readSidebarProfiles(),
-    }).scopedProjectKeys;
+      settings,
+    });
+    scopedProjectKeys = scope.scopedProjectKeys;
     closeHiddenPending();
   };
   const unsubscribeProjectScope = useUiStateStore.subscribe((state, previous) => {

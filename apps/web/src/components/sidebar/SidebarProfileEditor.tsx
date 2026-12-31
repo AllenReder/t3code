@@ -133,6 +133,9 @@ export function SidebarProfileEditor(props: {
                   placeholder={gt`Search projects`}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.preventDefault();
+                  }}
                 />
                 <div
                   className="max-h-[35svh] overflow-y-auto overscroll-contain"

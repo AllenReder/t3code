@@ -1,8 +1,4 @@
-import {
-  scopedProjectKey,
-  scopedThreadKey,
-  scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
+import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
@@ -17,22 +13,21 @@ import {
   profileProjectKey,
   type SidebarProjectScope,
 } from "~/sidebarProjectGrouping";
-import { useUiStateStore } from "~/uiStateStore";
 import { ProjectMonogram } from "../ProjectMonogram";
-import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import {
+  resolveSidebarFolderDot,
+  sidebarThreadWithVisit,
+  useSidebarLocalVisits,
+} from "../Sidebar.logic";
 import { GlideThumb } from "../chat/GlideThumb";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarProfileEditor } from "./SidebarProfileEditor";
+import { FOLDER_DOT_CLASS_NAME } from "./SidebarProjectFolderHeader";
 import { useProfileSwipe } from "./useProfileSwipe";
 
 const statuses = ["attention", "failed", "unread", "working"] as const;
-const badgeColors = {
-  attention: "bg-warning",
-  failed: "bg-error",
-  unread: "bg-success",
-  working: "bg-info",
-};
+const NO_THREADS: ProfileActivity["threads"] = [];
 const emptyCounts = () => ({ attention: 0, failed: 0, unread: 0, working: 0 });
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -46,17 +41,12 @@ function activityByProject(
   threads: ProfileActivity["threads"],
   delegatedUnderParent: ReadonlySet<string>,
   now: string,
-  visits: Readonly<Record<string, string>> | null,
+  localVisits: ReturnType<typeof useSidebarLocalVisits>,
 ) {
   const projects = new Map<string, ReturnType<typeof emptyCounts>>();
-  if (!visits) return projects;
   for (const thread of filterVisibleThreadListThreads(threads, { delegatedUnderParent })) {
     if (thread.settledOverride === "settled" || effectiveSnoozed(thread, { now })) continue;
-    const local = visits[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))];
-    const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, local);
-    const row =
-      lastVisitedAt === (thread.lastVisitedAt ?? undefined) ? thread : { ...thread, lastVisitedAt };
-    const kind = resolveSidebarFolderDot([row]);
+    const kind = resolveSidebarFolderDot([sidebarThreadWithVisit(thread, localVisits)]);
     if (!kind) continue;
     const key = scopedProjectKey(thread);
     const counts = projects.get(key) ?? emptyCounts();
@@ -91,21 +81,18 @@ export function SidebarProfileBar(
     unread: gt({ context: "thread status" })`Done`,
     working: gt({ context: "thread status" })`Working`,
   };
-  const visits = useUiStateStore((state) =>
-    profiles.length ? state.threadLastVisitedAtById : null,
+  // Badges only point at another profile, so without one there is nothing to count.
+  const threads = profiles.length > 0 ? props.threads : NO_THREADS;
+  const localVisits = useSidebarLocalVisits(threads);
+  const activity = activityByProject(threads, props.delegatedUnderParent, props.now, localVisits);
+  const available = new Set(
+    scope.pickable.flatMap((group) => pickableProjectMembers(group).map(profileProjectKey)),
   );
-  const activity = activityByProject(props.threads, props.delegatedUnderParent, props.now, visits);
-  const available =
-    profiles.length > 0
-      ? new Set(
-          scope.pickable.flatMap((group) => pickableProjectMembers(group).map(profileProjectKey)),
-        )
-      : null;
   const entries = [null, ...profiles].map((profile) => {
     const selected = profile ? profile.key === active?.key : scopedProjectKeys === null;
     const counts = emptyCounts();
     for (const key of profile?.projectKeys ?? activity.keys()) {
-      if (profile ? !available?.has(key) : scopedProjectKeys?.has(key)) continue;
+      if (profile ? !available.has(key) : scopedProjectKeys?.has(key)) continue;
       const project = activity.get(key);
       if (!project) continue;
       for (const status of statuses) counts[status] += project[status];
@@ -194,7 +181,7 @@ export function SidebarProfileBar(
                 aria-hidden
                 className={cn(
                   "absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-sidebar",
-                  badgeColors[badge],
+                  FOLDER_DOT_CLASS_NAME[badge],
                 )}
               />
             )}

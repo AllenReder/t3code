@@ -1,8 +1,8 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { listenForHorizontalSwipe } from "~/lib/horizontalSwipe";
 import { createProfileSlide } from "./profileSlide";
+import { listenForProfileSwipe } from "./profileSwipe";
 
 export function useProfileSwipe({
   contentRef,
@@ -48,17 +48,11 @@ export function useProfileSwipe({
   useEffect(() => {
     const root = bar.current?.parentElement;
     const content = contentRef.current;
-    if (!root || !content || count < 2) return;
+    if (!root || !content || count < 2 || disabled) return;
     root.setAttribute("data-profile-swipe", "");
     const motion = createProfileSlide(content, step);
     slide.current = motion;
-    const stop = listenForHorizontalSwipe(root, {
-      canStart: () => !disabled,
-      move(distance, _y, time) {
-        if (motion.move(distance, time)) return "commit";
-      },
-      end: motion.end,
-    });
+    const stop = listenForProfileSwipe(root, motion);
     return () => {
       stop();
       motion.cancel();

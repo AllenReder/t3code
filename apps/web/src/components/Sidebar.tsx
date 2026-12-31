@@ -1248,6 +1248,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     resetFilteredList();
     setPersistedProjectScopeKeys(keys);
   });
+  // A scope whose project is gone reads as all projects once every snapshot has
+  // loaded. The stored keys are left alone, so the scope returns with its project.
+  // An archived project's scope reads as all projects, matching the menu.
   const resolveProjectScope = (keys: readonly string[]) =>
     resolveSidebarProjectScope({
       groups: projectGroups,
@@ -1559,7 +1562,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      profile === null && (scopedProjectGroups.length > 0 || (group.pinned && !group.archived)),
+      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
 
   const setThreadGroups = useSetThreadGroups();
