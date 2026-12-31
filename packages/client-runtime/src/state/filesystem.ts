@@ -6,9 +6,10 @@ import {
 import type { FilesystemBrowseEntry } from "@t3tools/contracts/filesystem";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { request } from "../rpc/client.ts";
-import { foldSearchText } from "@t3tools/shared/path";
+import { foldSearchText, resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { scoreQueryMatch } from "@t3tools/shared/searchRanking";
 import { graphemeCutIndex } from "@t3tools/shared/String";
+import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 
 import { mSource, msg } from "gt-i18n";
@@ -276,6 +277,37 @@ export function createFilesystemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
   return {
+    // Cache only the number (including a miss), never the contents of a provider config.
+    codexAutoCompactThreshold: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:codex:auto-compact-threshold",
+      staleTimeMs: 5 * 60_000,
+      execute: (home: string) =>
+        request(WS_METHODS.projectsReadFile, {
+          cwd: home,
+          relativePath: resolveWorkspaceFilePath("config.toml", home),
+          allowMissing: true,
+        }).pipe(
+          Effect.flatMap((file) => {
+            if (file.exists === false || file.truncated || !file.contents)
+              return Effect.succeed(null);
+            return Effect.tryPromise({
+              try: async () => {
+                const { parse } = await import("smol-toml");
+                const config = parse(file.contents);
+                // A body-only limit cannot be positioned on a full-context scale.
+                if (config.model_auto_compact_token_limit_scope === "body_after_prefix")
+                  return null;
+                const limit = config.model_auto_compact_token_limit;
+                return typeof limit === "number" && Number.isSafeInteger(limit) && limit > 0
+                  ? limit
+                  : null;
+              },
+              catch: () => "InvalidCodexConfig" as const,
+            });
+          }),
+          Effect.orElseSucceed(() => null),
+        ),
+    }),
     getMetadata: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:filesystem:get-metadata",
       tag: WS_METHODS.filesystemGetMetadata,

@@ -1956,6 +1956,9 @@ importers:
       lucide:
         specifier: 0.564.0
         version: 0.564.0
+      smol-toml:
+        specifier: 1.9.1
+        version: 1.9.1
       three:
         specifier: 0.180.0
         version: 0.180.0

@@ -5106,7 +5106,6 @@
   "f70dcd91536eb023": "Janela de contexto",
   "000eb0d8ff801e9b": "Contexto",
   "0f31682a17c49180": [["used"], "% usado"],
-  "dd447f5d45485234": [["usedTokens"], " tokens usados"],
   "a082cfba804653ff": ["Contexto: ", ["used"], "% usado"],
   "c881c77ced4aa81e": ["Contexto: ", ["usedTokens"], " tokens usados"],
   "e284d76bb8a2f715": [["used"], " de ", ["max"], " tokens"],

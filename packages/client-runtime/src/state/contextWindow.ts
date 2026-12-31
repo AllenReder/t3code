@@ -12,9 +12,11 @@ import {
   COMPACTION_SUGGESTION_MIN_TOKENS,
   isClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
+import { isHostPath } from "@t3tools/shared/path";
 import * as DateTime from "effect/DateTime";
 
 import { resolvePendingHandoff } from "../handoff.ts";
+import { readProviderConfigString } from "../providerSettingsForm.ts";
 import type { ThreadStructure, ThreadStructureTurnItem } from "./models.ts";
 
 // Fallback TTL: Claude's 1h cache plus slack.
@@ -40,6 +42,25 @@ export type ContextWindowSnapshot = NullableContextWindowUsage & {
   readonly remainingPercentage: number | null;
   readonly updatedAt: string;
 };
+
+export function codexConfigHome(
+  provider: ServerProvider | null | undefined,
+  settings: Pick<ServerSettings, "providerInstances"> | undefined,
+): string | null {
+  if (provider?.driver !== "codex" || !settings) return null;
+  const instance = settings.providerInstances[provider.instanceId];
+  // A shadow home only separates sign-in. Accounts share the main home's config.toml.
+  const home =
+    provider.runtimePaths?.homePath ??
+    readProviderConfigString(instance?.config, "homePath").trim();
+  if (home) return isHostPath(home) ? home : null;
+  const variable = instance?.environment?.find((entry) => entry.name === "CODEX_HOME");
+  if (!variable) return "~/.codex";
+  if (variable.sensitive || variable.valueRedacted || typeof variable.value !== "string")
+    return null;
+  const path = variable.value.trim();
+  return isHostPath(path) ? path : null;
+}
 
 /** Provider turns outside rewound runs, whose usage describes context the conversation dropped. */
 export function keptProviderTurns(

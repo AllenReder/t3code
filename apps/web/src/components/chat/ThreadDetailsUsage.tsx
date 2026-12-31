@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { AuthFilesystemReadScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
@@ -27,6 +27,8 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { filesystemEnvironment } from "../../state/filesystem";
+import { useEnvironmentQueryData } from "../../state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
@@ -345,23 +347,94 @@ function UsageAccessRow({
   );
 }
 
+const USAGE_ROW_CLASS =
+  "relative isolate flex min-h-8 items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]";
+
+function UsageFill({
+  fill,
+  tone,
+  tick,
+}: {
+  readonly fill: number;
+  readonly tone: UsageTone | "info";
+  readonly tick: number | null;
+}) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
+    >
+      <span
+        className={cn(
+          "absolute inset-y-0 start-0",
+          tone === "error"
+            ? "bg-error/15"
+            : tone === "warning"
+              ? "bg-warning/15"
+              : tone === "info"
+                ? "bg-info/15"
+                : "bg-foreground/10",
+        )}
+        style={{ width: `${fill}%` }}
+      />
+      {tick !== null ? (
+        <span
+          className="absolute inset-y-0 w-px border-y-5 border-foreground/50"
+          style={{ insetInlineStart: `clamp(3px, ${tick}%, calc(100% - 4px))` }}
+        />
+      ) : null}
+    </span>
+  );
+}
+
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  codex,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly codex?: { readonly environmentId: EnvironmentId; readonly home: string } | null;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
       ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
       : null;
-  const threshold = usage.autoCompactThreshold ?? null;
+  const needsConfig =
+    codex &&
+    used !== null &&
+    usage.autoCompactThreshold == null &&
+    usage.compactsAutomatically !== false;
+  const canRead = useEnvironmentScope(
+    needsConfig ? codex.environmentId : null,
+    AuthFilesystemReadScope,
+  );
+  const configured = useEnvironmentQueryData(
+    needsConfig && canRead
+      ? filesystemEnvironment.codexAutoCompactThreshold({
+          environmentId: codex.environmentId,
+          input: codex.home,
+        })
+      : null,
+  );
+  const threshold =
+    usage.autoCompactThreshold ??
+    (configured !== null && maxTokens !== null && configured < maxTokens ? configured : null);
   const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
-  const tick =
+  // Draw the full window, but warn as the earlier compaction point approaches.
+  const compactAt =
     maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
-      ? (threshold / maxTokens) * 100
+      ? threshold
       : null;
+  const tick = compactAt !== null && maxTokens !== null ? (compactAt / maxTokens) * 100 : null;
+  const pressure = compactAt !== null ? (usage.usedTokens / compactAt) * 100 : used;
+  const tone = pressure === null ? null : limitTone(100 - pressure, false);
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
+  const title =
+    used !== null ? gt`Context: ${{ used }}% used` : gt`Context: ${{ usedTokens }} tokens used`;
   // NVDA splits browse mode lines at 100 characters, so the spoken details stay shorter than the tooltip.
   const description = [
     maxTokens !== null
@@ -389,29 +462,41 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       headingId="thread-details-context-heading"
       title={gt`Context window`}
       showHeading={false}
-      data-thread-details-compact-rows
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
-        <UsageRow
-          label={gt({ context: "context window row label" })`Context`}
-          fill={used}
-          tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
-          tick={tick}
-          muted
-          value={
-            maxTokens !== null
-              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, locale)}`
-              : usedTokens
-          }
-          ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
-          description={description}
-          tooltip={
-            <>
-              <span className="text-foreground">
-                {used !== null
-                  ? gt`Context: ${{ used }}% used`
-                  : gt`Context: ${{ usedTokens }} tokens used`}
+      <div className="mx-px px-2.5 text-xs">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <div
+                role="img"
+                tabIndex={0}
+                aria-label={[title, ...description].join(". ")}
+                className={cn(USAGE_ROW_CLASS, "cursor-default")}
+              />
+            }
+          >
+            {used !== null ? <UsageFill fill={used} tone={tone ?? "info"} tick={tick} /> : null}
+            <span className="truncate">{gt({ context: "context window row label" })`Context`}</span>
+            <span className="inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
+              <span dir="ltr">
+                {maxTokens !== null
+                  ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, locale)}`
+                  : usedTokens}
               </span>
+              {used !== null ? (
+                <span
+                  className={
+                    tone ? cn(limitValueColor(tone), "light:brightness-85") : "text-info-foreground"
+                  }
+                >
+                  {used}%
+                </span>
+              ) : null}
+            </span>
+          </TooltipTrigger>
+          <TooltipPopup side="left" sideOffset={26} describesTrigger={false}>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-foreground">{title}</span>
               {maxTokens !== null ? (
                 <span className="text-muted-foreground">
                   {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
@@ -434,9 +519,9 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
                   {formatContextWindowCompactionMessage(threshold, m, locale)}
                 </span>
               ) : null}
-            </>
-          }
-        />
+            </div>
+          </TooltipPopup>
+        </Tooltip>
       </div>
     </ThreadDetailsSection>
   );
@@ -551,34 +636,14 @@ function LimitRow({
               ...(account ? [account] : []),
             ].join(". ")}
             className={cn(
-              "relative isolate flex min-h-8 min-w-[min(7rem,100%)] grow items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-black/[0.06] data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:active:bg-white/[0.12] dark:data-popup-open:bg-white/[0.08]",
+              USAGE_ROW_CLASS,
+              "min-w-[min(7rem,100%)] grow active:bg-black/[0.06] dark:active:bg-white/[0.12]",
               wide ? "basis-full" : "basis-[45%]",
             )}
           />
         }
       >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
-        >
-          <span
-            className={cn(
-              "absolute inset-y-0 start-0",
-              tone === "error"
-                ? "bg-error/15"
-                : tone === "warning"
-                  ? "bg-warning/15"
-                  : "bg-foreground/10",
-            )}
-            style={{ width: `${displayed}%` }}
-          />
-          {tick !== null ? (
-            <span
-              className="absolute inset-y-0 w-px border-y-5 border-foreground/50"
-              style={{ insetInlineStart: `clamp(3px, ${tick}%, calc(100% - 4px))` }}
-            />
-          ) : null}
-        </span>
+        <UsageFill fill={displayed} tone={tone} tick={tick} />
         <span className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
           {window.label}
           {chip ? (
@@ -616,7 +681,6 @@ export function UsageRow({
   label,
   fill,
   tone,
-  tick = null,
   value,
   ariaValue = value,
   description = [],
@@ -628,8 +692,6 @@ export function UsageRow({
   /** Bar fill from 0 to 100. Null hides the bar. */
   readonly fill: number | null;
   readonly tone: UsageTone;
-  /** A marker on the bar, from 0 to 100. */
-  readonly tick?: number | null;
   readonly value: string;
   readonly ariaValue?: string;
   /** Tooltip details a screen reader reads after the value, as part of the row's name. */
@@ -680,13 +742,6 @@ export function UsageRow({
                         : "bg-foreground/80",
                 )}
                 style={{ width: `max(${fill}%, 6px)` }}
-              />
-            ) : null}
-            {tick !== null ? (
-              <span
-                aria-hidden
-                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
-                style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
               />
             ) : null}
           </span>

@@ -99,6 +99,7 @@ interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
+  codexHome?: string | null;
   taskList: TaskListPlan | null;
 }
 
@@ -352,7 +353,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           context:
             visible.context && props.usage.contextWindow ? (
-              <ThreadDetailsContext usage={props.usage.contextWindow} />
+              <ThreadDetailsContext
+                key={props.threadId}
+                usage={props.usage.contextWindow}
+                codex={
+                  props.codexHome
+                    ? { environmentId: props.environmentId, home: props.codexHome }
+                    : null
+                }
+              />
             ) : null,
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />
