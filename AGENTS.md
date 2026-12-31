@@ -4,6 +4,12 @@ T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provid
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
+## Personal fork
+
+- Develop personal changes on `personal` in `AllenReder/t3code` (`origin`). Keep `main` as a clean mirror of `pingdotgg/t3code` (`upstream`).
+- This branch started at `v0.1.18`. Merge only selected stable release tags from upstream into `personal`. Compare local changes against the last merged release tag.
+- Preserve upstream features and behavior. Keep visual changes in the web UI and Electron window styling. Leave the server, protocols, configuration, and data paths unchanged.
+
 ## What makes T3 Code special?
 
 We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.
