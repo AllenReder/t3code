@@ -4,7 +4,11 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import { type ThreadListSection } from "@t3tools/client-runtime/state/thread-list";
+import {
+  resolveProjectFolderDot,
+  type ThreadListPartition,
+  type ThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
@@ -47,7 +51,7 @@ import { THREAD_STATUS_TEXT } from "@t3tools/client-runtime/state/thread-activit
 import { observeIntersection } from "../lib/observeIntersection";
 import { deadlineAfter, deadlineStore, type ClockStore } from "@t3tools/client-runtime/clock";
 import { useDeadlinePassed } from "../hooks/useDeadline";
-import { legacyProjectCwdPreferenceKey } from "../uiStateStore";
+import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { isElectron } from "../env";
 import { shouldShowThreadJumpHintsForModifiers } from "../keybindings";
 import { isTerminalFocused, subscribeToTerminalFocusChanges } from "../lib/terminalFocus";
@@ -1014,6 +1018,42 @@ export function resolveThreadLastVisitedAt(
   return serverLastVisitedAt ?? undefined;
 }
 
+// Only servers without visit tracking need this device's visit history.
+export function useSidebarLocalVisits(threads: readonly SidebarThreadSummary[]) {
+  const needsLocalVisits = threads.some((thread) => thread.lastVisitedAt === undefined);
+  return useUiStateStore((state) => (needsLocalVisits ? state.threadLastVisitedAtById : null));
+}
+
+export function sidebarThreadWithVisit(
+  thread: SidebarThreadSummary,
+  localVisits: Readonly<Record<string, string>> | null,
+) {
+  if (!localVisits) return thread;
+  const lastVisitedAt = resolveThreadLastVisitedAt(
+    thread.lastVisitedAt,
+    localVisits[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+  );
+  return lastVisitedAt === undefined || lastVisitedAt === thread.lastVisitedAt
+    ? thread
+    : { ...thread, lastVisitedAt };
+}
+
+export function sidebarInboxThreads(
+  sections: Pick<
+    ThreadListPartition<SidebarThreadSummary>,
+    "pinnedThreads" | "activeThreads" | "workingThreads"
+  >,
+  localVisits: Readonly<Record<string, string>> | null,
+) {
+  // A completed thread can still be in Working during the shelf's exit grace.
+  return [...sections.pinnedThreads, ...sections.activeThreads, ...sections.workingThreads].filter(
+    (thread) => {
+      const dot = resolveProjectFolderDot([sidebarThreadWithVisit(thread, localVisits)]);
+      return dot !== null && dot !== "working";
+    },
+  );
+}
+
 // Suppress trailing double-click navigation; keyboard and synthetic clicks use detail 0.
 export function isTrailingDoubleClick(detail: number): boolean {
   return detail > 1;
@@ -1152,7 +1192,7 @@ export function resolveWindowTitleThreadStatus(
   }
 }
 
-export { resolveProjectFolderDot as resolveSidebarFolderDot } from "@t3tools/client-runtime/state/thread-list";
+export { resolveProjectFolderDot as resolveSidebarFolderDot };
 
 /**
  * Keys the old per-project sidebar saved folder open state under, most

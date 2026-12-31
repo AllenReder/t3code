@@ -48,6 +48,7 @@ import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
+import { settleAndAdvance } from "../settleAndAdvance";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
@@ -157,7 +158,7 @@ describe("sidebar header new thread", () => {
   });
 });
 
-it("hides and restores an environment's threads and drafts from the project picker", async () => {
+it("keeps the inbox, threads and drafts in the selected environments", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -177,7 +178,11 @@ it("hides and restores an environment's threads and drafts from the project pick
   vi.mocked(useProjects).mockReturnValue([local, remote]);
   vi.mocked(useQuietThreadShells).mockReturnValue([
     threadShell(local.id, 0),
-    { ...threadShell(remote.id, 1), environmentId: remote.environmentId },
+    {
+      ...threadShell(remote.id, 1),
+      environmentId: remote.environmentId,
+      pendingSubagentRequest: "approval",
+    },
   ]);
   stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
   stack.defer(() => vi.mocked(useProjects).mockRestore());
@@ -197,12 +202,21 @@ it("hides and restores an environment's threads and drafts from the project pick
   const remoteThread = screen.getByText("Thread 1").first();
   await expect.element(draft).toBeInTheDocument();
   await expect.element(remoteThread).toBeInTheDocument();
+  const inbox = screen.getByRole("button", { name: "Inbox (1)" });
+  await inbox.click();
+  await expect.element(inbox).toHaveAttribute("aria-pressed", "true");
+  await expect.element(remoteThread).toBeInTheDocument();
+  await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
+  await expect.element(draft).not.toBeInTheDocument();
+  await inbox.click();
+  await expect.element(draft).toBeInTheDocument();
   await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
   await page.getByRole("button", { name: "All environments" }).click();
   await page.getByRole("checkbox", { name: "Studio" }).click();
   await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
   await expect.element(remoteThread).not.toBeInTheDocument();
   await expect.element(draft).not.toBeInTheDocument();
+  await expect.element(screen.getByLabelText("Inbox (0)")).toBeInTheDocument();
   await page.getByRole("checkbox", { name: "All environments" }).click();
   await expect.element(remoteThread).toBeInTheDocument();
   await expect.element(draft).toBeInTheDocument();
@@ -296,7 +310,7 @@ describe("sidebar numbered jumps", () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     const web = project("web");
     vi.mocked(useProjects).mockReturnValue([web]);
-    const thread = threadShell(web.id, 0);
+    const thread = { ...threadShell(web.id, 0), hasPendingUserInput: true };
     vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
     const threadRef = scopeThreadRef(thread.environmentId, thread.id);
     vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
@@ -329,6 +343,14 @@ describe("sidebar numbered jumps", () => {
     await expect.element(draftRow.getByText("Ctrl+1")).toBeVisible();
     await expect.element(screen.getByText("Ctrl+2")).toBeVisible();
     await userEvent.keyboard("{/Control}");
+
+    const inbox = screen.getByRole("button", { name: "Inbox (1)" });
+    await inbox.click();
+    await expect.element(draftRow).not.toBeInTheDocument();
+    await userEvent.keyboard("{Control>}1{/Control}");
+    await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/local/thread-0"));
+    await inbox.click();
+    await expect.element(draftRow).toBeInTheDocument();
 
     // Previous thread from the open thread steps up to the draft above it.
     await userEvent.keyboard("{Control>}{Shift>}{BracketLeft}{/Shift}{/Control}");
@@ -651,6 +673,7 @@ describe("sidebar render isolation", () => {
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
       ...threadShell(activeProject.id, index),
       activeOrderKey,
+      hasPendingUserInput: index === 3,
     }));
     const keys = threads.map((thread) =>
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
@@ -671,11 +694,13 @@ describe("sidebar render isolation", () => {
     );
     vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
     vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
-    vi.mocked(readThreadShell).mockImplementation((ref) =>
-      ref.threadId === settledThread.id && settle.mock.calls.length > 0
-        ? { ...settledThread, settledOverride: "settled", settledAt: settledThread.createdAt }
-        : (threads.find((thread) => thread.id === ref.threadId) ?? null),
-    );
+    vi.mocked(readThreadShell).mockImplementation((ref) => {
+      const thread = threads.find((candidate) => candidate.id === ref.threadId);
+      if (!thread) return null;
+      return settle.mock.calls.some(([call]) => call.input.threadId === thread.id)
+        ? { ...thread, settledOverride: "settled", settledAt: thread.createdAt }
+        : thread;
+    });
     stack.defer(() => {
       vi.mocked(useNowMinute).mockReset();
       vi.mocked(useProjects).mockReset();
@@ -739,6 +764,13 @@ describe("sidebar render isolation", () => {
       input: { threadId: settledThread.id },
     });
     await expect.element(row(2)).toHaveAttribute("aria-current", "page");
+
+    // The open thread is read, so the inbox leaves it out. Settling it still advances.
+    await screen.getByRole("button", { name: "Inbox (1)" }).click();
+    await expect.element(screen.getByText("Thread 2", { exact: true })).not.toBeInTheDocument();
+    stack.defer(() => ThreadUndo.invalidate("settle", keys[2]!));
+    settleAndAdvance(scopeThreadRef(threads[2]!.environmentId, threads[2]!.id));
+    await expect.element(row(3)).toHaveAttribute("aria-current", "page");
   });
 
   it("only re-renders the search results whose highlight changes", async () => {

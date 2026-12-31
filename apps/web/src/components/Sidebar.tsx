@@ -216,6 +216,7 @@ import {
   deleteSelectedThreadEntries,
   isSidebarNestedLinkClick,
   isTrailingDoubleClick,
+  sidebarInboxThreads,
   orderItemsByPreferredIds,
   planSidebarGroupMove,
   planSidebarThreadDrop,
@@ -229,6 +230,7 @@ import {
   shouldNavigateAfterThreadPark,
   sidebarListItemId,
   sidebarThreadKeyAtY,
+  useSidebarLocalVisits,
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
@@ -533,6 +535,7 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly inboxOnly: boolean;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
@@ -548,6 +551,7 @@ function useSidebarThreads(input: {
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
   const {
+    inboxOnly,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -570,7 +574,7 @@ function useSidebarThreads(input: {
   );
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
-  const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
+  const [settledShelfOpen, setSettledShelfOpen] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
@@ -613,9 +617,12 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
+  const localVisits = useSidebarLocalVisits(partition.visibleThreads);
+  const inboxThreads = sidebarInboxThreads(partition, localVisits);
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
+  const settledShelfExpanded = !inboxOnly && settledShelfOpen;
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
       environmentIds: [...serverConfigs.keys()],
@@ -649,7 +656,7 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
   } = shelves;
   const projectFolders =
-    folderGroups === null
+    inboxOnly || folderGroups === null
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
           const collapsed = !resolveProjectExpanded(
@@ -675,15 +682,21 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const orderedThreads = [
-    ...pinnedThreads,
-    ...(projectFolders === null
-      ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
-    ...visibleWorkingThreads,
-    ...visibleSnoozedThreads,
-    ...renderedSettledThreads,
-  ];
+  const orderedThreads = inboxOnly
+    ? inboxThreads
+    : [
+        ...pinnedThreads,
+        ...(projectFolders === null
+          ? activeThreads
+          : projectFolders.flatMap((folder) => folder.threads)),
+        ...visibleWorkingThreads,
+        ...visibleSnoozedThreads,
+        ...renderedSettledThreads,
+      ];
+  // Opening a finished thread takes it out of the inbox, but its shortcuts still act on it.
+  const lookupThreads = inboxOnly
+    ? [...inboxThreads, ...routeThreadOnly(partition.visibleThreads, routeRowThreadKey)]
+    : orderedThreads;
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
@@ -696,10 +709,12 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    inboxCount: inboxThreads.length,
     workingShelfEnabled,
     threads,
-    searchableThreads:
-      optimisticDrop === null
+    searchableThreads: inboxOnly
+      ? inboxThreads
+      : optimisticDrop === null
         ? partition.searchableThreads
         : [
             ...pinnedThreads,
@@ -719,7 +734,7 @@ function useSidebarThreads(input: {
         count: current.count + THREAD_LIST_SETTLED_PAGE_COUNT,
       })),
     settledShelfExpanded,
-    toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
+    toggleSettledShelf: () => setSettledShelfOpen((value) => !value),
     snoozedShelfExpanded,
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
@@ -739,7 +754,7 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
-    threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
+    threadByKey: new Map(lookupThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
@@ -1140,6 +1155,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const clearSearchHistoryRef = useRef<HTMLButtonElement>(null);
   const projectScopeTriggerRef = useRef<HTMLButtonElement>(null);
+  const [inboxOnly, setInboxOnly] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
   const recentSearches = useSearchQueryHistoryStore((state) => state.queries);
@@ -1214,12 +1230,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const pagePanelRef = usePagePanelRef();
   const shortcutPanelRef = routeThreadRef ?? pagePanelRef;
 
-  // A selection made under one scope can hold threads the next scope hides.
-  // The viewport outlives the scope and does not anchor, so a new list starts at the top.
-  const setProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
+  // Selections and the scroll position belong to the list the user just left.
+  const resetFilteredList = () => {
     clearSelection();
-    setPersistedProjectScopeKeys(keys);
+    clearSearchHighlight();
     scrollSidebarToTop(sidebarContentRef.current);
+  };
+  const toggleInbox = useStableCallback(() => {
+    resetFilteredList();
+    setSearchFocused(false);
+    setInboxOnly((active) => !active);
+  });
+  const setProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
+    resetFilteredList();
+    setPersistedProjectScopeKeys(keys);
   });
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
@@ -1236,6 +1260,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
+  const showFullList = showThreadList && !inboxOnly;
   const allThreads = useQuietThreadShells(isSearchingThreads);
   const threads =
     excludedEnvironmentIds.size === 0
@@ -1318,9 +1343,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       settings: projectGroupingSettings,
       excludedEnvironmentIds: next,
     });
-    clearSelection();
-    clearSearchHighlight();
-    scrollSidebarToTop(sidebarContentRef.current);
+    resetFilteredList();
     useUiStateStore.setState({
       sidebarExcludedEnvironmentIds: [...next],
       sidebarProjectScopeKeys: [...keys],
@@ -1476,6 +1499,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
 
   const {
+    inboxCount,
     pinnedThreads,
     draggableThreadKeys,
     activeThreads,
@@ -1513,6 +1537,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeys,
     activeKeys,
   } = useSidebarThreads({
+    inboxOnly,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -1535,13 +1560,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
-      sections: [
-        ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-      ],
+      sections: inboxOnly
+        ? []
+        : [
+            ["pinned", pinnedThreads],
+            ["active", projectFolders === null ? activeThreads : []],
+            ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+            ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+            ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+          ],
       routeKey: routeRowThreadKey,
       threadKeys: allOrderedThreadKeys,
       settledThreads,
@@ -1688,9 +1715,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     draftTerminalLabels,
     excludedEnvironmentIds,
   );
-  // Draft rows sit above the threads, so jumps and traversal reach them first.
-  // Search hides them, so they drop out while it is open.
-  const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
+  // Only visible drafts take a place in the jump order before the first thread.
+  const listedDraftIds = showFullList ? draftIds : EMPTY_DRAFT_IDS;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
   const orderedRowKeys = [...draftIdByRowKey.keys(), ...orderedThreadKeys];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
@@ -1928,12 +1954,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const snoozedKeys = snoozedThreadKeysRef.current;
     const anchorKey = routeThreadKey === threadKey ? routeRowThreadKey : null;
     const currentIndex = orderedKeys.indexOf(anchorKey ?? threadKey);
+    // A read thread has left the inbox, so the next one is the first still waiting there.
     const nextCardRefs =
-      currentIndex === -1
+      currentIndex === -1 && !inboxOnly
         ? []
         : [
             ...orderedKeys.slice(currentIndex + 1),
-            ...(wrap ? orderedKeys.slice(0, currentIndex) : []),
+            ...(wrap ? orderedKeys.slice(0, Math.max(currentIndex, 0)) : []),
           ].flatMap((key) => {
             const thread = threadByKeyRef.current.get(key);
             return thread &&
@@ -2093,11 +2120,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   // Folder rows drag out to the composer or onto another project's folder. Folders own their
-  // order, so nothing sorts in the list.
+  // order, and the inbox shows only part of one, so nothing sorts in either list.
+  const canReorder = projectFolders === null && !inboxOnly;
   const isContextDrag =
-    projectFolders !== null ||
-    dragState?.contextDrag === true ||
-    dragState?.activeSection === "working";
+    !canReorder || dragState?.contextDrag === true || dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
@@ -2405,7 +2431,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       16;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
-      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
+      viewport && canReorder && activeSection !== "working" && !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
@@ -2497,7 +2523,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
-    showThreadList &&
+    showFullList &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
@@ -2517,6 +2543,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
+    if (inboxOnly) {
+      return orderedThreadKeys.map((key) => ({
+        kind: "thread",
+        key,
+        section: sectionByThreadKey.get(key) === "pinned" ? "pinned" : "active",
+      }));
+    }
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
       section: SidebarSection,
@@ -2623,9 +2656,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           `${folder.group.projectKey}:${folder.canShowLess}:${folder.threads.map(threadShellKey).join(",")}`,
       )
       .join("\n") ?? "",
-    draftIds.join("\n"),
+    listedDraftIds.join("\n"),
   ].join("\0");
-  const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
+  const listMotionAnimate =
+    dragState === null && sidebarListItems.length + listedDraftIds.length > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
@@ -2777,7 +2811,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activationY: dragActivationY ?? null,
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) return;
+    if (!canReorder) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -3812,6 +3846,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }}
           >
             <SidebarThreadHeader
+              inbox={{ active: inboxOnly, count: inboxCount, onToggle: toggleInbox }}
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
                 <SidebarProjectScopeMenu
@@ -3955,6 +3990,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     : gt`No threads found`}
               </p>
             )
+          ) : null}
+          {showThreadList && inboxOnly && inboxCount === 0 ? (
+            <p
+              role="status"
+              className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
+            >
+              <T>No threads need your attention.</T>
+            </p>
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {showEmptyState ? (
@@ -4191,7 +4234,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const items: ReactNode[] = [
                       <SidebarDraftBlock
                         key="draft-sessions"
-                        draftIds={draftIds}
+                        draftIds={listedDraftIds}
                         routeDraftComposer={routeDraftComposer}
                         terminalLabels={draftTerminalLabels}
                         jumpLabelByDraftId={draftJumpLabelById}

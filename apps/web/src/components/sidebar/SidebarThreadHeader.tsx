@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { InboxIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -21,6 +21,7 @@ import {
 } from "./SidebarSearchResults";
 
 export interface SidebarThreadHeaderProps {
+  inbox: { active: boolean; count: number; onToggle: () => void };
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
@@ -40,6 +41,7 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
+  inbox,
   hasProjects,
   projectScope,
   onNewThread,
@@ -93,6 +95,27 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        <SidebarHeaderIconButton
+          label={gt`Inbox (${{ count: inbox.count }})`}
+          tooltip={
+            inbox.active
+              ? gt`Show all threads`
+              : gt`Show completed threads and threads that need you`
+          }
+          isActive={inbox.active}
+          aria-pressed={inbox.active}
+          onClick={inbox.onToggle}
+        >
+          <InboxIcon className={inbox.active ? "fill-primary/20 stroke-primary" : undefined} />
+          {inbox.count > 0 && (
+            <span
+              aria-hidden
+              className="absolute end-0 top-0 min-w-3 rounded-full bg-primary px-0.5 text-center text-3xs leading-3 font-medium tabular-nums text-primary-foreground"
+            >
+              {inbox.count > 99 ? "99+" : inbox.count}
+            </span>
+          )}
+        </SidebarHeaderIconButton>
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
@@ -176,7 +199,7 @@ export function SidebarHeaderIconButton({
   children?: ReactNode;
 } & Omit<
   ComponentProps<typeof SidebarMenuButton>,
-  "children" | "className" | "tooltip" | "isActive" | "aria-label"
+  "children" | "className" | "tooltip" | "aria-label"
 >) {
   return (
     <SharedTooltipTrigger
