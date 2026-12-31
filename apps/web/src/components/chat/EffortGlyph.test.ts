@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveEffortGlyph } from "./EffortGlyph";
+import { effortChoices } from "./EffortGlyph";
 
 const descriptor = (ids: ReadonlyArray<string>, promptInjectedValues?: ReadonlyArray<string>) => ({
   id: "effort",
@@ -10,33 +10,31 @@ const descriptor = (ids: ReadonlyArray<string>, promptInjectedValues?: ReadonlyA
   ...(promptInjectedValues ? { promptInjectedValues } : {}),
 });
 
-describe("resolveEffortGlyph", () => {
-  const claude = descriptor(
-    ["low", "medium", "high", "xhigh", "max", "ultracode", "ultrathink"],
-    ["ultrathink"],
+describe("effortChoices", () => {
+  const { glyphs: claude } = effortChoices(
+    descriptor(
+      ["low", "medium", "high", "xhigh", "max", "ultracode", "ultrathink"],
+      ["ultrathink"],
+    ),
+  );
+  const { glyphs: codex } = effortChoices(
+    descriptor(["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]),
+  );
+  const { glyphs: fx } = effortChoices(
+    descriptor(["auto", "low", "medium", "high", "xhigh", "max"]),
   );
 
-  const codex = descriptor(["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
-
-  const fx = descriptor(["auto", "low", "medium", "high", "xhigh", "max"]);
-
-  it("fills bars up to the current level and leaves max and workflow levels off the scale", () => {
-    for (const model of [claude, codex, fx]) {
-      expect(resolveEffortGlyph(model, "xhigh")).toEqual({
-        count: 4,
-        filled: 4,
-        special: null,
-        label: "Xhigh",
-      });
+  it("counts Max on the bar scale and keeps workflow symbols separate", () => {
+    for (const glyphs of [claude, codex, fx]) {
+      expect(glyphs.get("xhigh")).toMatchObject({ count: 5, filled: 4 });
+      expect(glyphs.get("max")).toMatchObject({ count: 5, filled: 5 });
     }
+    expect(codex.get("ultra")).toEqual({ kind: "ultra" });
+    expect(codex.get("persistent")).toEqual({ kind: "persistent" });
   });
 
-  it("names Auto instead of filling a bar for it", () => {
-    expect(resolveEffortGlyph(fx, "auto")).toEqual({
-      count: 4,
-      filled: 4,
-      special: "Auto",
-      label: "Auto",
-    });
+  it("leaves automatic and prompt-controlled options as words", () => {
+    expect(fx.has("auto")).toBe(false);
+    expect(claude.has("ultrathink")).toBe(false);
   });
 });

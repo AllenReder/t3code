@@ -52,7 +52,9 @@ import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
+import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "../ui/preview-card";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { UsageLimitsPreview } from "../usage/UsageLimitsPreview";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -278,9 +280,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   };
 
   const handleUsageClick = () => {
-    if (isMobile) {
-      setOpenMobile(false);
-    }
+    closeMobileSidebar();
     void navigate({ to: "/usage" });
   };
 
@@ -338,11 +338,25 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
-            <SidebarUtilityItem
-              icon={<ChartNoAxesColumnIcon />}
-              label={gt`Usage`}
-              onClick={handleUsageClick}
-            />
+            <SidebarMenuItem className="min-w-0 *:max-w-full">
+              <PreviewCard>
+                <PreviewCardTrigger
+                  delay={0}
+                  render={
+                    <SidebarMenuButton
+                      aria-label={gt`Usage`}
+                      onClick={handleUsageClick}
+                      size="icon"
+                    >
+                      <ChartNoAxesColumnIcon />
+                    </SidebarMenuButton>
+                  }
+                />
+                <PreviewCardPopup align="center">
+                  <UsageLimitsPreview />
+                </PreviewCardPopup>
+              </PreviewCard>
+            </SidebarMenuItem>
           ) : null}
           <SidebarUtilityItem
             icon={

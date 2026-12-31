@@ -8,6 +8,7 @@ import {
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
+  type LimitPresentations,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
@@ -44,7 +45,8 @@ import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
+import { barColor, useUsageLimitBar } from "./UsageLimitBar";
+import { PaceIcon, ResetCreditDialog, useResetCredit } from "./UsageLimits";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
@@ -81,8 +83,6 @@ export function AccountChip({ email }: { readonly email: string }) {
     </span>
   );
 }
-
-type LimitPresentations = Parameters<typeof collectLimitAccounts>[0];
 
 /** The model picker's initials for the instance that names this account. */
 function pickerInitials(account: LimitAccount, presentations: LimitPresentations) {
@@ -407,14 +407,11 @@ function SegmentTriggers({
   readonly index: number;
   readonly showAccountName: boolean;
 }) {
-  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const popover = use(SegmentPopoverContext) ?? undefined;
   const payload: SegmentPayload = { account, window, reset, redeem };
   const remaining = remainingPercent(window);
-  const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
-  const pacePercent = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
-  const [segmentRef, paceMark] = usePaceMark(pacePercent);
+  const { showUsed, displayed, pacePercent, paceMark } = useUsageLimitBar(remaining, timeLeft);
   const fullHeightMarker = !showAccountName && pacePercent !== null;
   const m = useMessages();
   const resetsIn = formatResetsIn(window, now, m);
@@ -456,7 +453,6 @@ function SegmentTriggers({
         openOnHover
         render={
           <button
-            ref={segmentRef}
             type="button"
             style={{ gridColumn: index, gridRow: 1 }}
             aria-label={segmentLabel}
@@ -464,7 +460,10 @@ function SegmentTriggers({
           />
         }
       >
-        <div aria-hidden className="absolute inset-0 overflow-hidden rounded-md">
+        <div
+          aria-hidden
+          className="@container/limit-bar absolute inset-0 overflow-hidden rounded-md"
+        >
           <div
             aria-hidden
             className="absolute inset-y-0 left-0 overflow-hidden rounded-md"
@@ -494,7 +493,7 @@ function SegmentTriggers({
           ) : null}
           {paceMark ? (
             <span
-              className="absolute inset-y-0 flex w-1.5 -translate-x-1/2 flex-col justify-between"
+              className="absolute inset-y-0 flex w-1.5 -translate-x-1/2 flex-col justify-between @max-[6px]/limit-bar:hidden"
               style={paceMark.tick}
             >
               {/* Keep the middle clear when the bar carries an account name or a segment number. */}
@@ -533,7 +532,7 @@ function SegmentTriggers({
           {/* A single-account bar repeats the headline percentage. */}
           {showAccountName ? (
             <span className="shrink-0 font-semibold text-foreground tabular-nums">
-              {usageLimitDisplayPercent(remaining, showUsed)}%
+              {displayed}%
             </span>
           ) : null}
           {resetsIn || credits ? (
