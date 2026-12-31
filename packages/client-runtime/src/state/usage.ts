@@ -1,10 +1,19 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   UsageProviderKind,
   type UsageModelFilter,
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
+import {
+  collectLimitPools,
+  displayLimitWindows,
+  type LimitAccount,
+  type LimitPoolWindow,
+  type LimitPresentations,
+  isAntigravityThirdPartyWindow,
+} from "@t3tools/shared/usageLimits";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import type * as Atom from "effect/reactivity/Atom";
@@ -12,6 +21,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import type { EnvironmentPresentationWithProviders } from "./presentation.ts";
 import { errorDisplayMessage } from "../errors/translatable.ts";
 import { EnvironmentRpcUnavailableError } from "../rpc/client.ts";
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
@@ -79,6 +89,56 @@ export function resetCreditFailureText(
 export function environmentIdsKey(environmentIds: Iterable<EnvironmentId>): string {
   const sorted = [...environmentIds].sort();
   return sorted.length === 0 ? "" : JSON.stringify(sorted);
+}
+
+export function selectUsageLimits(
+  environments: ReadonlyMap<EnvironmentId, EnvironmentPresentationWithProviders>,
+  selectedIds: ReadonlySet<EnvironmentId> | null,
+) {
+  const presentations =
+    selectedIds === null
+      ? environments
+      : new Map([...environments].filter(([id]) => selectedIds.has(id)));
+  const connectedIds = [...presentations].flatMap(([id, { connection, serverConfig }]) =>
+    connection.phase === "connected" && serverConfig !== null ? [id] : [],
+  );
+  return { presentations, connectedIds };
+}
+
+export function withoutHiddenLimitProviders(
+  presentations: LimitPresentations,
+  hidden: ReadonlySet<ProviderDriverKind>,
+): LimitPresentations {
+  if (hidden.size === 0) return presentations;
+  return new Map(
+    [...presentations].map(([id, presentation]) => {
+      const config = presentation.serverConfig;
+      if (!config) return [id, presentation];
+      const providers = config.providers.filter(({ driver }) => !hidden.has(driver));
+      const usageLimitSources = config.usageLimitSources?.flatMap((source) => {
+        const accounts = source.accounts.filter(({ driver }) => !hidden.has(driver));
+        return accounts.length === 0 && source.accounts.length > 0 ? [] : [{ ...source, accounts }];
+      });
+      return [id, { ...presentation, serverConfig: { ...config, providers, usageLimitSources } }];
+    }),
+  );
+}
+
+export function nextPoolReset(window: LimitPoolWindow, now: number) {
+  const pooled = window.members.length > 1;
+  return (
+    window.resets.find((reset) => reset.at > now && (!pooled || reset.restoresPercent > 0)) ?? null
+  );
+}
+
+export function previewLimitPools(accounts: readonly LimitAccount[], now: number) {
+  return collectLimitPools(accounts, now).flatMap((pool) => {
+    const windows =
+      pool.driver === "antigravity"
+        ? pool.windows.filter((window) => !isAntigravityThirdPartyWindow(window))
+        : displayLimitWindows(pool);
+    return windows.length ? [{ ...pool, windows }] : [];
+  });
 }
 
 const limitsRefreshAfter = new Map<EnvironmentId, number>();

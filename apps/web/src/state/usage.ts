@@ -2,7 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { AuthProvidersManageScope, AuthDiagnosticsReadScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/usage";
-import { refreshUsage, usageSummaryInput } from "@t3tools/client-runtime/state/usage";
+import {
+  selectUsageLimits,
+  refreshUsage,
+  refreshUsageLimits,
+  usageSummaryInput,
+} from "@t3tools/client-runtime/state/usage";
 import {
   resolveUsageAccess,
   unansweredUsageAccessRequests,
@@ -19,8 +24,28 @@ import {
 } from "@t3tools/client-runtime/state/usage-selection";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
+import { useAtomCommand } from "./use-atom-command";
 import { serverEnvironment } from "./server";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "./session";
+
+export function useUsageLimits(selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null) {
+  const environments = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const { presentations, connectedIds } = selectUsageLimits(environments, selectedEnvironmentIds);
+  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+    reportFailure: false,
+  });
+  const refreshLimits = (automatic = false) =>
+    Promise.all(
+      connectedIds.map((environmentId) =>
+        refreshUsageLimits(
+          environmentId,
+          () => refreshProviders({ environmentId, input: { limitsOnly: true, fresh: !automatic } }),
+          automatic,
+        ),
+      ),
+    );
+  return { presentations, connectedIds, refreshLimits };
+}
 
 const usageByWindowAtom = Atom.family((windowKey: string) =>
   Atom.make((get): readonly EnvironmentUsageStatus[] => {
