@@ -1,0 +1,76 @@
+name: Personal Web
+
+on:
+  push:
+    branches: [personal]
+    paths: &web-inputs
+      - apps/web/**
+      - apps/desktop/package.json
+      - apps/server/package.json
+      - packages/**
+      - assets/**
+      - scripts/lib/**
+      - scripts/i18n-check.ts
+      - scripts/package.json
+      - oxlint-plugin-t3code/**
+      - patches/**
+      - .pnpmfile.cjs
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - third-party-licenses.config.json
+      - tsconfig*.json
+      - vite.config.ts
+      - .github/actions/setup-ci-deps/**
+      - .github/workflows/personal-web.yml
+  pull_request:
+    branches: [personal]
+    paths: *web-inputs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: >-
+            --frozen-lockfile --filter=@t3tools/monorepo --filter=@t3tools/oxlint-plugin-t3code
+            --filter=@t3tools/scripts... --filter=@t3tools/web...
+
+      - name: Check formatting, lint, types and translations
+        run: |
+          vp exec effect-tsgo vp check apps/web
+          vp run i18n:check apps/web
+
+      - name: Run web unit tests
+        working-directory: apps/web
+        run: vp test run --project unit
+
+      - name: Build the web client
+        env:
+          T3CODE_WEB_SOURCEMAP: "false"
+        run: |
+          vp run --filter @t3tools/web build
+          node apps/web/scripts/verify-eager-chunks.ts
+
+      - name: Verify startup in Chromium
+        run: |
+          node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+          node apps/web/scripts/verify-built-boot.ts

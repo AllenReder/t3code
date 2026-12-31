@@ -16,6 +16,7 @@ name: Desktop macOS Preview
 
 on:
   pull_request:
+    branches-ignore: [personal]
     types: [labeled]
 
 permissions:

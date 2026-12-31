@@ -6,6 +6,7 @@ name: Deploy relay preview
 # relay-preview-cleanup.yml and never runs PR code.
 on:
   pull_request:
+    branches-ignore: [personal]
     types: [labeled, synchronize, reopened]
 
 permissions:

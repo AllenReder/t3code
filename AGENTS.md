@@ -6,9 +6,10 @@ You can think of T3 Code as an open source "bring-your-own-subscription" alterna
 
 ## Personal fork
 
-- Develop personal changes on `personal` in `AllenReder/t3code` (`origin`). Keep `main` as a clean mirror of `pingdotgg/t3code` (`upstream`).
-- This branch started at `v0.1.18`. Merge only selected stable release tags from upstream into `personal`. Compare local changes against the last merged release tag.
+- Branch from `origin/personal` for feature work. Target `AllenReder/t3code:personal` for PRs. Keep `main` as a clean mirror of `pingdotgg/t3code` (`upstream`).
+- This branch started at `v0.1.18`. Merge only selected stable release tags from upstream into `personal`. After a sync, review the fork's diff against the merged tag and run `vp run check:changed <tag>`.
 - Preserve upstream features and behavior. Keep visual changes in the web UI and Electron window styling. Leave the server, protocols, configuration, and data paths unchanged.
+- Personal CI checks the web client. Verify Electron changes on macOS and run `vp test run scripts/personal.test.ts` for installer changes. Run `vp run personal:update` from `personal` when a local update is requested.
 
 ## What makes T3 Code special?
 
@@ -85,7 +86,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 ## Verifying
 
-- Before you push, run `vp run check:changed`. **Do not run repo-wide checks** (`vp run -r test`) unless asked—CI owns the full suite.
+- Before pushing personal changes, refresh `origin/personal` with `git fetch origin personal` and run `vp run check:changed origin/personal`. This includes committed and uncommitted work since the fork point. **Do not run repo-wide checks** (`vp run -r test`) unless asked.
 - Iterate with `vp test run <files>` (add `-t "<name>"` for large files) and `vp run check <paths>` (format, lint, type errors and the Effect rules in one pass; without paths it checks the whole workspace, which takes about a minute and 12 GB of RAM). Plain `vp lint` and `vp check` fail with an unknown `effecttsgo` plugin: only this script loads the Effect build of Oxlint. Run `node -e` snippets from the owning package (`effect` does not resolve from repo root).
 - Proof of a fix is not automatically a permanent test: commit a new test only when it clears the keep bar in [15_testing.md](docs/internals/15_testing.md) (zero new tests is valid, and almost never add a new standalone test file for a single bug fix). Follow [15_testing.md](docs/internals/15_testing.md) for draining async work (no sleeps/polling), web browser tests (`await using screen = await render(...)`), and real-app [Scenarios](docs/internals/15_testing.md#scenarios) (`vp run scenarios:prove`).
 - Give user-visible frontend changes one integrated pass in a real client: `test-t3-app` for web, `test-t3-mobile` for mobile (primary agent only; subagents do not launch dev servers). Inspect the rendered result and walk the flow as a user using the feature—checking layout, visual hierarchy, and ergonomics—and fix anything rough until you are satisfied before handing back. Use the free `Replay (dev)` provider unless the change depends on a real provider (then pick its cheapest model, e.g. Haiku or Luna). On mobile, run `vp run mobile:install <ios|android> [device-id]` before Metro rather than rebuilding from scratch.
