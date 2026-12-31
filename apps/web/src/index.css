@@ -1983,11 +1983,18 @@ html.electron {
 }
 
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  html[data-vibrant-sidebar]:has([data-slot="sidebar-inner"]) {
+  html[data-vibrant-sidebar]:has([data-slot="sidebar-inner"], [data-main-chat]) {
     /* Theme sync writes inline chrome colors on both layers. */
     &,
     & body {
       background-color: transparent !important;
+    }
+
+    /* Only the conversation and header paint their colors. Even the grain underneath adds opacity. */
+    & body:has([data-main-chat]),
+    & [data-slot="sidebar-inset"]:has(> [data-main-chat]),
+    & [data-main-chat] {
+      background: transparent;
     }
   }
 }
