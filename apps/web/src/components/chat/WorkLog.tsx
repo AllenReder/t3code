@@ -170,15 +170,22 @@ export function WorkLogRow({
 
 const LIVE_EDGE_PX = 4;
 
+function atLiveEdge({ scrollHeight, scrollTop, clientHeight }: HTMLElement) {
+  return scrollHeight - scrollTop - clientHeight <= LIVE_EDGE_PX;
+}
+
 export function WorkLogDetails({
   children,
   kind = "text",
   followLive = false,
+  paused = false,
 }: {
   children: ReactNode;
   kind?: "text" | "panel" | "compact-panel" | "media";
 
   followLive?: boolean;
+  /** Keeps the reader's place: output that outgrows the edge meanwhile ends following. */
+  paused?: boolean;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const atLiveEdgeRef = useRef(true);
@@ -186,15 +193,15 @@ export function WorkLogDetails({
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (followLive && atLiveEdgeRef.current && scroller) {
-      scroller.scrollTop = scroller.scrollHeight;
+      if (paused) atLiveEdgeRef.current = atLiveEdge(scroller);
+      else scroller.scrollTop = scroller.scrollHeight;
     }
   });
   return (
     <div
       ref={scrollerRef}
       onScroll={(event) => {
-        const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-        atLiveEdgeRef.current = scrollHeight - scrollTop - clientHeight <= LIVE_EDGE_PX;
+        atLiveEdgeRef.current = atLiveEdge(event.currentTarget);
       }}
       className={cn(
         "cursor-auto",

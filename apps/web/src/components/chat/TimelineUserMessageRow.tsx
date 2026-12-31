@@ -944,7 +944,9 @@ function UserTimelineRow({
           annotationImage={annotationImage}
           attachment={attachment}
           onExpandImage={(image) => {
-            const preview = buildExpandedImagePreview(userImages, image.id, copySnapshot);
+            const preview = buildExpandedImagePreview(userImages, image.id, {
+              onCopySnapshot: copySnapshot,
+            });
             if (preview) onImageExpand(preview);
           }}
           onOpenFile={onFileOpen}
@@ -960,6 +962,7 @@ function UserTimelineRow({
   const mediaBlock =
     regularImages.length > 0 || userVideos.length > 0 ? (
       <div
+        data-image-gallery
         className={cn(
           "grid",
           !standaloneMedia
@@ -1019,8 +1022,12 @@ function UserTimelineRow({
                 type="button"
                 className="block h-full w-full cursor-zoom-in"
                 aria-label={gt`Preview ${{ label: image.name }}`}
-                onClick={() => {
-                  const preview = buildExpandedImagePreview(regularImages, image.id, copySnapshot);
+                data-preview-id={image.id}
+                onClick={(event) => {
+                  const preview = buildExpandedImagePreview(regularImages, image.id, {
+                    onCopySnapshot: copySnapshot,
+                    opener: event.currentTarget,
+                  });
                   if (!preview) return;
                   ctx.onImageExpand(preview);
                 }}

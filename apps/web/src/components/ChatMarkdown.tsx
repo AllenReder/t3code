@@ -19,6 +19,7 @@ import {
 } from "@t3tools/shared/markdownLinks";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { isHostPath, isWindowsDrivePath, resolveWorkspaceFilePath } from "@t3tools/shared/path";
+import { useStreamingTextFade } from "./chat/useStreamingTextFade";
 import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 import {
   SOURCE_CONTROL_MEDIA_ASSET,
@@ -336,7 +337,6 @@ export interface ChatMarkdownContextReference {
 
 const EMPTY_MARKDOWN_SKILLS: ReadonlyArray<ProviderMentionSkill> = [];
 const NO_EXTENSIONS: MarkdownExtensions = {};
-const shownStreamingIds = new Set<string>();
 
 const ARTIFACT_TEMPLATE_ICON_BY_KIND = {
   document: FileTextIcon,
@@ -2642,14 +2642,6 @@ function ChatMarkdown({
   const keepBlocks = isStreaming || (streamingId !== undefined && streamedId === streamingId);
   const nextId = keepBlocks ? streamingId : undefined;
   if (streamedId !== nextId) setStreamedId(nextId);
-  const [textAtMount] = useState(text);
-  const [remounted] = useState(
-    () => streamingId !== undefined && shownStreamingIds.has(streamingId),
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Records the reply outside React so the next mount after a thread switch or virtualized scroll knows it was shown.
-  useEffect(() => {
-    if (isStreaming && streamingId !== undefined) shownStreamingIds.add(streamingId);
-  }, [isStreaming, streamingId]);
   // Streaming re-renders only the last block; offsets for task edits, and extensions that read
   // the whole message, need the whole text.
   const canSplitStreamingBlocks =
@@ -2660,6 +2652,7 @@ function ChatMarkdown({
       { text, tree, inline, ...props },
       canSplitStreamingBlocks ? streamingBlocks : undefined,
     );
+  useStreamingTextFade(markdownRef, isStreaming ? streamingId : undefined, text.length);
   const searching = use(MarkdownFindContext);
   const Root = inline ? "span" : "div";
   const bindMarkdownRef = (node: HTMLElement | null) => {
@@ -2717,9 +2710,7 @@ function ChatMarkdown({
           "text-sm leading-relaxed text-foreground/[calc(90%+var(--appearance-contrast-boost)/10)]",
         className,
       )}
-      data-streaming={
-        componentState.isStreaming && (!remounted || text !== textAtMount) ? "" : undefined
-      }
+      data-streaming={isStreaming && streamingId !== undefined ? "" : undefined}
       onCopy={handleCopy}
       onDoubleClick={selectInlineCode}
     >

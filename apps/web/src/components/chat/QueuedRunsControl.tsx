@@ -692,7 +692,7 @@ function QueuedMessage(props: {
             )}
           >
             {props.thumbnails.length > 0 ? (
-              <span className="flex flex-wrap items-center gap-1">
+              <span data-image-gallery className="flex flex-wrap items-center gap-1">
                 {props.thumbnails.map((thumbnail) => (
                   <button
                     key={thumbnail.id}
@@ -701,8 +701,11 @@ function QueuedMessage(props: {
                     disabled={!thumbnail.previewUrl}
                     className="size-8 overflow-hidden rounded-md border border-border/70 bg-background enabled:cursor-zoom-in"
                     onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      const preview = buildExpandedImagePreview(props.thumbnails, thumbnail.id);
+                    data-preview-id={thumbnail.id}
+                    onClick={(event) => {
+                      const preview = buildExpandedImagePreview(props.thumbnails, thumbnail.id, {
+                        opener: event.currentTarget,
+                      });
                       if (preview) props.onImageExpand(preview);
                     }}
                   >

@@ -28,6 +28,7 @@ describe("nextListOpening", () => {
 describe("transitionTimelineFollow", () => {
   const releasedAtEnd: TimelineFollow = { mode: "released", atEnd: true };
   const releasedAway: TimelineFollow = { mode: "released", atEnd: false };
+  const reached = { type: "reachedEnd", returned: false, selecting: false } as const;
 
   it("releases on navigation and stays released", () => {
     expect(transitionTimelineFollow(FOLLOWING, { type: "navigated" })).toEqual(releasedAtEnd);
@@ -39,10 +40,25 @@ describe("transitionTimelineFollow", () => {
   });
 
   it("re-arms only after the released view leaves the end and comes back", () => {
-    expect(transitionTimelineFollow(releasedAtEnd, { type: "reachedEnd" })).toBe(releasedAtEnd);
+    expect(transitionTimelineFollow(releasedAtEnd, reached)).toBe(releasedAtEnd);
     const away = transitionTimelineFollow(releasedAtEnd, { type: "leftEnd" });
     expect(away).toEqual(releasedAway);
-    expect(transitionTimelineFollow(away, { type: "reachedEnd" })).toBe(FOLLOWING);
+    expect(transitionTimelineFollow(away, reached)).toBe(FOLLOWING);
+  });
+
+  it("holds still for a text selection, then goes on only if the end stayed in view", () => {
+    const held = transitionTimelineFollow(FOLLOWING, { type: "selected" });
+    expect(transitionTimelineFollow(held, { type: "deselected" })).toBe(FOLLOWING);
+    expect(transitionTimelineFollow(held, { type: "followEnd" })).toBe(FOLLOWING);
+    for (const [event, released] of [
+      [{ type: "leftEnd" }, releasedAway],
+      [{ type: "navigated" }, releasedAtEnd],
+    ] as const) {
+      const after = transitionTimelineFollow(held, event);
+      expect(after).toEqual(released);
+      expect(transitionTimelineFollow(after, { type: "deselected" })).toBe(after);
+    }
+    expect(transitionTimelineFollow(releasedAway, { ...reached, selecting: true })).toEqual(held);
   });
 });
 

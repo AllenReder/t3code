@@ -22,7 +22,7 @@ export function GuestMessageAttachments(props: {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   /** Where an image loads from; undefined while its URL is not ready. */
   readonly imageUrl: (attachment: ChatAttachment) => string | undefined;
-  readonly onOpenImage: (attachment: ChatAttachment) => void;
+  readonly onOpenImage: (attachment: ChatAttachment, opener: HTMLElement) => void;
   /** A file row as a link, or a button that calls `onOpenFile`. */
   readonly fileHref?: (attachment: ChatFileAttachment) => string;
   readonly onOpenFile?: (attachment: ChatFileAttachment) => void;
@@ -47,7 +47,8 @@ export function GuestMessageAttachments(props: {
                     type="button"
                     className="block size-full cursor-zoom-in"
                     aria-label={gt`Preview ${{ name: image.name }}`}
-                    onClick={() => props.onOpenImage(image)}
+                    data-preview-id={image.id}
+                    onClick={(event) => props.onOpenImage(image, event.currentTarget)}
                   >
                     {/* Isolate the thumbnail raster from nearby activity repaints in Chromium. */}
                     <AttachmentImage

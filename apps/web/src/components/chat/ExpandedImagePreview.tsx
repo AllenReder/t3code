@@ -15,6 +15,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { imageOrigin, type ImageOrigin } from "./imagePreviewMotion";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
@@ -22,6 +23,8 @@ import { isHeicImageFile } from "../../lib/imageCompression";
 import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverlay";
 
 export interface ExpandedImageItem {
+  /** Where the preview grows from and shrinks back to. */
+  thumbnail?: ImageOrigin | undefined;
   src: string | null;
   name: string;
   mimeType?: string;
@@ -170,8 +173,16 @@ export function attachVideoThumbnail(video: HTMLVideoElement, file: File): () =>
 export function buildExpandedImagePreview(
   images: ReadonlyArray<ChatImageAttachment | ComposerFileAttachment>,
   selectedImageId: string,
-  onCopySnapshot?: (id: string) => Promise<void>,
-  onSaveImageEdit?: (id: string, file: File) => Promise<EditedImage | null>,
+  {
+    onCopySnapshot,
+    onSaveImageEdit,
+    opener,
+  }: {
+    onCopySnapshot?: (id: string) => Promise<void>;
+    onSaveImageEdit?: (id: string, file: File) => Promise<EditedImage | null>;
+    /** The clicked thumbnail; its `data-image-gallery` holds the others by `data-preview-id`. */
+    opener?: HTMLElement;
+  } = {},
 ): ExpandedImagePreview | null {
   const selected = images.find((image) => image.id === selectedImageId);
   if (selected?.type === "file" && selected.file && isVideoAttachment(selected)) {
@@ -215,8 +226,14 @@ export function buildExpandedImagePreview(
   if (selectedIndex < 0) {
     return null;
   }
+  const gallery = opener?.closest("[data-image-gallery]");
+  const thumbnailButton = (id: string) =>
+    id === selectedImageId
+      ? opener
+      : gallery?.querySelector(`[data-preview-id="${CSS.escape(id)}"]`);
   return {
     images: previewableImages.map((image) => ({
+      thumbnail: imageOrigin(thumbnailButton(image.id)?.querySelector("img")),
       src: image.src,
       name: image.name,
       mimeType: image.mimeType,

@@ -58,6 +58,8 @@ const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
+import { useTimelineActivityMotion } from "./useTimelineActivityMotion";
+import { followStreamingEnd } from "./timelineEndMotion";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import {
   memo,
@@ -374,7 +376,7 @@ interface MessagesTimelineProps {
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
   contentInsetEndAdjustment: number;
-  onIsAtEndChange: (isAtEnd: boolean) => void;
+  onIsAtEndChange: (isAtEnd: boolean, returned?: boolean) => void;
   /** Disable while reading history to prevent LegendList re-pinning near the bottom. */
   liveFollowEnabled: boolean;
   /** Receives the list's viewport when it mounts; the returned cleanup runs when it goes away. */
@@ -1102,10 +1104,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
     minimapRef.current?.setCurrentIndex(nextCurrentIndex);
     // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
-    minimapRef.current?.setAtEnd(
-      viewport !== undefined &&
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
-    );
+    minimapRef.current?.setAtEnd(viewport !== undefined && atPhysicalEnd(viewport));
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
@@ -1255,9 +1254,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
 
   const handleScroll = () => {
     if (restoringThreadPosition || listRef.current?.getState?.().data !== rows) return;
+    const previous = lastRememberedRef.current;
     const isAtEnd = rememberPosition(liveFollowEnabled && !anchoredEndSpace);
     if (isAtEnd !== undefined && !citationPositioning) {
-      onIsAtEndChange(isAtEnd);
+      const node = viewportRef.current?.scrollNode;
+      // Only a downward scroll returns to the end, never a layout notification in place.
+      const returned =
+        !liveFollowEnabled &&
+        isAtEnd &&
+        node !== undefined &&
+        previous?.threadKey === listIdentityKey &&
+        node.scrollTop > previous.position.scrollOffset &&
+        atPhysicalEnd(node);
+      onIsAtEndChange(isAtEnd, returned);
     }
     scheduleMinimapRefresh();
     if (historyControls !== undefined || historyAutoLoadRef.current.phase !== "idle") {
@@ -1389,6 +1398,41 @@ const ConversationTimeline = memo(function ConversationTimeline({
           !insetSettling
         ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
         : TIMELINE_MAINTAIN_SCROLL_AT_END;
+  useTimelineActivityMotion(
+    listRef,
+    rows,
+    !historyAutoLoadSuppressed &&
+      !syncing &&
+      !prefersReducedMotion &&
+      (liveFollowEnabled || !isWorking) &&
+      !historyLoading,
+    isWorking,
+    listIdentityKey,
+  );
+  const followingStream = !historyAutoLoadSuppressed && isWorking && maintainScrollAtEnd !== false;
+  const isFollowingStream = useStableCallback(() => followingStream);
+  const settleStreamingEnd = useStableCallback((viewport: TimelineViewport, threadKey: string) => {
+    const list = listRef.current;
+    if (!list || viewportRef.current !== viewport || listIdentityKey !== threadKey) return;
+    if (maintainScrollAtEnd && !historyAutoLoadSuppressed) {
+      void list.scrollToEnd({ animated: false });
+    } else {
+      list.cancelScroll();
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Bind the live scroll driver only after history and opening layout settle.
+  useLayoutEffect(() => {
+    if (
+      attachedViewport &&
+      followingStream &&
+      maintainScrollAtEnd === TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
+    ) {
+      return followStreamingEnd(attachedViewport, () =>
+        settleStreamingEnd(attachedViewport, listIdentityKey),
+      );
+    }
+  }, [attachedViewport, maintainScrollAtEnd, followingStream, settleStreamingEnd, listIdentityKey]);
+
   // Legend animates every end pin of an animated list and queues resize pins behind a running
   // smooth scroll, so narrowing the timeline or shrinking its height pushes the live end away.
   // The scroll observer fires before Legend's item ResizeObserver, so also pin after rewrapped
@@ -1553,6 +1597,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null;
   const activityState: TimelineRowActivityState = {
     isWorking,
+    hasSelection: selectedRowIds.length > 0,
     isCompacting: compactionAwaitingRow,
     isRevertingCheckpoint,
     backgroundWorktreeSetup,
@@ -1641,13 +1686,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     registerTimeline?.(scrollNode);
     setTimelineScrollNode(scrollNode);
     const viewport = scrollNode
-      ? attachTimelineViewport(scrollNode, (frame) => {
-          const rowId = frame.closest<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowId;
-          if (rowId && list) {
-            list.cancelScroll();
-            list.anchorVisibleContent({ key: rowId });
-          }
-        })
+      ? attachTimelineViewport(
+          scrollNode,
+          (frame) => {
+            const rowId =
+              frame.closest<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowId;
+            if (rowId && list) {
+              list.cancelScroll();
+              list.anchorVisibleContent({ key: rowId });
+            }
+          },
+          isFollowingStream,
+        )
       : null;
     viewportRef.current = viewport;
     setAttachedViewport(viewport);
@@ -2070,6 +2120,10 @@ function TimelineHistoryDivider({
 
 function isMessageRow(row: MessagesTimelineRow) {
   return row.kind === "message" && row.message.role !== "system";
+}
+
+function atPhysicalEnd(node: HTMLElement) {
+  return node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
 }
 
 // LegendList recycles a row's container once it leaves the draw buffer, which

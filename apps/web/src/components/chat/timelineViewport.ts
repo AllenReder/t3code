@@ -57,6 +57,10 @@ export interface TimelineViewport {
   /** Every consumer hears the same navigation, in subscription order. */
   readonly subscribe: (listener: (navigation: TimelineNavigation) => void) => () => void;
   readonly navigate: (options: { readonly releasesFollow: boolean }) => void;
+  /** Whether a text selection covers any of the timeline, its footer included. */
+  readonly hasSelection: () => boolean;
+  /** Reports when such a selection starts and when it clears. */
+  readonly onSelectionChange: (listener: (selecting: boolean) => void) => () => void;
   /**
    * Marks our own scrolling (anchoring a turn, restoring a position) so the
    * upward scroll it causes is not read as the user's. Returns the release.
@@ -96,6 +100,7 @@ const WHEEL_SCROLL_WINDOW_MS = 150;
 export function attachTimelineViewport(
   scrollNode: HTMLElement,
   onFrameResize?: (frame: HTMLIFrameElement) => void,
+  followingStream?: () => boolean,
 ): TimelineViewport & {
   readonly dispose: () => void;
 } {
@@ -104,6 +109,19 @@ export function attachTimelineViewport(
   const view = doc.defaultView ?? window;
   const listeners = new Set<(navigation: TimelineNavigation) => void>();
   const followReleasedListeners = new Set<() => void>();
+  const selectionListeners = new Set<(selecting: boolean) => void>();
+  let hasSelection = false;
+  const handleSelectionChange = () => {
+    const selection = doc.getSelection();
+    const next =
+      selection !== null &&
+      !selection.isCollapsed &&
+      selection.rangeCount > 0 &&
+      selection.getRangeAt(0).intersectsNode(scrollNode);
+    if (next === hasSelection) return;
+    hasSelection = next;
+    for (const listener of selectionListeners) listener(next);
+  };
   let programmaticHolds = 0;
   const emit = (navigation: TimelineNavigation) => {
     for (const listener of listeners) listener(navigation);
@@ -207,7 +225,9 @@ export function attachTimelineViewport(
         height: scrollNode.scrollHeight,
         programmatic: programmaticHolds > 0,
       }) &&
-      (middleScrollPending ||
+      // While streaming, also honor direct scrolling from accessibility tools or an overlay scrollbar.
+      (followingStream?.() ||
+        middleScrollPending ||
         event.timeStamp - lastDiagonalWheel < WHEEL_SCROLL_WINDOW_MS ||
         selectingText() ||
         frameHasInput()) &&
@@ -243,6 +263,7 @@ export function attachTimelineViewport(
   scrollNode.addEventListener("wheel", handleWheel, { passive: true });
   scrollNode.addEventListener("touchmove", handleTouchMove, { passive: true });
   scrollNode.addEventListener("pointerdown", handlePointerDown, { passive: true });
+  doc.addEventListener("selectionchange", handleSelectionChange);
   view.addEventListener("pointerup", releaseMouse, true);
   view.addEventListener("pointerdown", cancelMiddleScroll, true);
   view.addEventListener("pointercancel", cancelMiddleScroll, true);
@@ -256,6 +277,11 @@ export function attachTimelineViewport(
       return () => listeners.delete(listener);
     },
     navigate: ({ releasesFollow }) => emit({ source: "command", releasesFollow }),
+    hasSelection: () => hasSelection,
+    onSelectionChange: (listener) => {
+      selectionListeners.add(listener);
+      return () => selectionListeners.delete(listener);
+    },
     holdProgrammaticScroll: () => {
       programmaticHolds += 1;
       let released = false;
@@ -276,6 +302,8 @@ export function attachTimelineViewport(
       view.removeEventListener("message", handleFrameResize, true);
       listeners.clear();
       followReleasedListeners.clear();
+      selectionListeners.clear();
+      doc.removeEventListener("selectionchange", handleSelectionChange);
       scrollNode.removeEventListener("scroll", handleScroll);
       scrollNode.removeEventListener("wheel", handleWheel);
       scrollNode.removeEventListener("touchmove", handleTouchMove);
@@ -326,15 +354,21 @@ export function navigationReleasesFollow(
  */
 export type TimelineFollow =
   | { readonly mode: "following" }
+  /** A text selection keeps the view still. Clearing it follows on if the end is still in view. */
+  | { readonly mode: "held" }
   | { readonly mode: "released"; readonly atEnd: boolean };
 
 export type TimelineFollowEvent =
   | { readonly type: "navigated" }
   | { readonly type: "followEnd" }
-  | { readonly type: "reachedEnd" }
-  | { readonly type: "leftEnd" };
+  /** `returned`: the reader scrolled down onto the very bottom. */
+  | { readonly type: "reachedEnd"; readonly returned: boolean; readonly selecting: boolean }
+  | { readonly type: "leftEnd" }
+  | { readonly type: "selected" }
+  | { readonly type: "deselected" };
 
 export const FOLLOWING: TimelineFollow = { mode: "following" };
+const HELD: TimelineFollow = { mode: "held" };
 
 export function initialTimelineFollow(followEnd: boolean): TimelineFollow {
   return followEnd ? FOLLOWING : { mode: "released", atEnd: false };
@@ -352,10 +386,18 @@ export function transitionTimelineFollow(
     case "reachedEnd":
       // Navigating away while still at the end stays released until the list
       // reports leaving and returning, so a scroll key at the end cannot re-arm.
-      return state.mode === "released" && !state.atEnd ? FOLLOWING : state;
+      // A small scroll up never leaves the end band; returning to the bottom re-arms it.
+      if (state.mode !== "released" || (state.atEnd && !event.returned)) return state;
+      return event.selecting ? HELD : FOLLOWING;
     case "leftEnd":
       // While following, the list leaves the end band for a frame on every
       // streamed chunk before the follow scroll catches up.
-      return state.mode === "released" && state.atEnd ? { mode: "released", atEnd: false } : state;
+      return state.mode === "held" || (state.mode === "released" && state.atEnd)
+        ? { mode: "released", atEnd: false }
+        : state;
+    case "selected":
+      return state.mode === "following" ? HELD : state;
+    case "deselected":
+      return state.mode === "held" ? FOLLOWING : state;
   }
 }
