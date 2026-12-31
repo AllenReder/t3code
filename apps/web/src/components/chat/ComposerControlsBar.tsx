@@ -219,9 +219,7 @@ export function ComposerControlsBar(props: {
         // The trigger grows away from this edge when its model or effort label changes.
         align: composerControlsCollapsed ? "start" : "end",
         shortcuts: pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort",
-        renderOptions: (modelLabel) => (
-          <ComposerModelOptions modelLabel={modelLabel} options={modelOptions} />
-        ),
+        options: <ComposerModelOptions options={modelOptions} />,
         footer: (
           <ComposerPickerFooter
             options={modelOptions}

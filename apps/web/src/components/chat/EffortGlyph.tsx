@@ -32,17 +32,19 @@ const LEVEL_COLORS = new Map([
   ["high", "text-effort-high"],
   ["xhigh", "text-effort-xhigh"],
   ["max", "text-effort-max"],
-  ["ultra", SPECTRUM_TEXT],
-  ["ultrathink", SPECTRUM_TEXT],
-  [
-    "persistent",
-    "bg-linear-to-r from-effort-medium to-effort-xhigh bg-clip-text text-transparent forced-colors:bg-none forced-colors:text-current",
-  ],
   ["ultracode", "text-effort-xhigh"],
 ]);
 
-export function effortColor(level: string | undefined) {
-  return level ? LEVEL_COLORS.get(level) : undefined;
+export function effortColor(level: string) {
+  return LEVEL_COLORS.get(level);
+}
+
+export function effortTextColor(level: string) {
+  if (level === "ultra" || level === "ultrathink") return SPECTRUM_TEXT;
+  if (level === "persistent") {
+    return "bg-linear-to-r from-effort-medium to-effort-xhigh bg-clip-text text-transparent forced-colors:bg-none forced-colors:text-current";
+  }
+  return effortColor(level);
 }
 
 export function effortChoices(descriptor: SelectProviderOptionDescriptor) {

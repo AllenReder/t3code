@@ -4552,6 +4552,7 @@
   "5247616dc4bf5c38": "Desactivado",
   "d8f19562174b57a4": "Opciones",
   "3fbd7249c987df12": "Esfuerzo",
+  "dc63f3a89021503b": [["count", "plural", { "one": [["count"], " nivel"], "other": [["count"], " niveles"] }]],
   "0ed645b93e33d0b7": "Rápido",
   "1ed68d1bf9db2d7a": "Sin niveles de esfuerzo",
   "c4a614427d045f96": "Cancelar",

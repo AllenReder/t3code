@@ -48,7 +48,7 @@ function describeUnavailableInstance(
 const PICKER_TOOLTIP_SIDE = "left" as const;
 const PICKER_TOOLTIP_SIDE_OFFSET = 8;
 const RAIL_BUTTON_CLASS_NAME =
-  "relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors not-aria-pressed:hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none";
+  "relative isolate flex size-(--picker-row,--spacing(9)) cursor-pointer items-center justify-center rounded-md transition-colors not-aria-pressed:hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none";
 
 const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   entry: ProviderInstanceEntry;
@@ -126,7 +126,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   const trigger = isDisabled ? <span className="relative block w-full">{button}</span> : button;
 
   return (
-    <div className="relative w-full" data-model-picker-provider={props.entry.instanceId}>
+    <div className="relative shrink-0" data-model-picker-provider={props.entry.instanceId}>
       <Tooltip>
         <TooltipTrigger render={trigger} />
         <TooltipPopup
@@ -142,6 +142,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
 });
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
+  horizontal: boolean;
   selectedInstanceId: ProviderInstanceId | "favorites";
   onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
   onFocusSearch: () => void;
@@ -155,26 +156,45 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   onAddProvider?: () => void;
 }) {
   const m = useMessages();
+  const { horizontal } = props;
   const [hoveredInstanceId, setHoveredInstanceId] = useState<ProviderInstanceId | null>(null);
   return (
     <Toolbar.Root
-      className="flex w-11 shrink-0 flex-col overflow-hidden bg-muted/30"
+      className={cn(
+        "flex shrink-0 overflow-hidden bg-muted/30",
+        horizontal ? "h-11" : "w-11 flex-col",
+      )}
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}
-      orientation="vertical"
+      orientation={horizontal ? "horizontal" : "vertical"}
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        if (event.key === "ArrowRight") {
+        if (event.key === (horizontal ? "ArrowUp" : "ArrowRight")) {
           event.preventDefault();
           props.onFocusSearch();
           return;
         }
       }}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div data-glide-scope className="relative isolate flex min-h-full flex-col gap-1 p-1">
-          <GlideThumb className="rounded-md bg-foreground/10 forced-colors:outline-2" />
-          <div className="relative w-full" data-model-picker-provider="favorites">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          data-glide-scope
+          className={cn(
+            "relative isolate flex",
+            horizontal ? "w-max min-w-full p-1" : "min-h-full flex-col px-1",
+          )}
+        >
+          <GlideThumb
+            axis={horizontal ? "x" : "y"}
+            className="rounded-md bg-foreground/10 forced-colors:outline-2"
+          />
+          <div
+            className={cn(
+              "relative flex shrink-0 items-center border-border/70",
+              horizontal ? "border-e pe-1" : "h-(--picker-header,calc(--spacing(11)+1px)) border-b",
+            )}
+            data-model-picker-provider="favorites"
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -201,28 +221,38 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
               </TooltipPopup>
             </Tooltip>
           </div>
-          <div className="border-b border-border/70" aria-hidden="true" />
-
-          {props.instanceEntries.map((entry) => (
-            <ModelPickerSidebarItem
-              key={entry.instanceId}
-              entry={entry}
-              instanceEntries={props.instanceEntries}
-              badgeText={props.badgeTextByInstanceId.get(entry.instanceId)}
-              selected={props.selectedInstanceId === entry.instanceId}
-              hovered={hoveredInstanceId === entry.instanceId}
-              disabledInstanceIds={props.disabledInstanceIds}
-              selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
-              getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
-              messageResolver={m}
-              onSelectInstance={props.onSelectInstance}
-              setHoveredInstanceId={setHoveredInstanceId}
-            />
-          ))}
+          <div
+            className={cn(
+              "flex gap-(--picker-gap,--spacing(1))",
+              horizontal ? "ps-1" : "flex-col py-(--picker-inset,--spacing(1))",
+            )}
+          >
+            {props.instanceEntries.map((entry) => (
+              <ModelPickerSidebarItem
+                key={entry.instanceId}
+                entry={entry}
+                instanceEntries={props.instanceEntries}
+                badgeText={props.badgeTextByInstanceId.get(entry.instanceId)}
+                selected={props.selectedInstanceId === entry.instanceId}
+                hovered={hoveredInstanceId === entry.instanceId}
+                disabledInstanceIds={props.disabledInstanceIds}
+                selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
+                getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
+                messageResolver={m}
+                onSelectInstance={props.onSelectInstance}
+                setHoveredInstanceId={setHoveredInstanceId}
+              />
+            ))}
+          </div>
         </div>
       </div>
       {props.onAddProvider ? (
-        <div className="shrink-0 p-1 pt-0">
+        <div
+          className={cn(
+            "shrink-0 p-1",
+            horizontal ? "ps-0" : "pt-0 pb-(--picker-inset,--spacing(1))",
+          )}
+        >
           <Tooltip>
             <TooltipTrigger
               render={

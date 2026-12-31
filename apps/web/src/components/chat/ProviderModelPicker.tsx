@@ -19,6 +19,7 @@ import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
+import { modelPickerModelKey } from "./modelPickerKeys";
 import { retainedModelWhileProviderLocked } from "./ProviderModelPicker.logic";
 import { ChatGptSharingControl } from "./ChatGptSharingControl";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -124,7 +125,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     shortcuts: string;
     suffix: ReactNode;
     detail: string | null;
-    renderOptions: (modelLabel: string) => ReactNode;
+    options: ReactNode;
     footer: ReactNode;
   };
 }) {
@@ -196,9 +197,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   };
 
   const focusEffort = (rows: "levels" | "any") => {
-    const selector =
-      rows === "levels" ? "[data-effort-level][data-effort-row]" : "[data-effort-row]";
-    const row = popupRef.current?.querySelector<HTMLElement>(`${selector}:not(:disabled)`);
+    const selector = rows === "levels" ? "[data-effort-level]" : "[data-effort-row]";
+    const row = popupRef.current?.querySelector<HTMLElement>(
+      `${selector}:not(:disabled):not([tabindex="-1"])`,
+    );
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
@@ -214,14 +216,18 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
 
   const handleInstanceModelChange = (instanceId: ProviderInstanceId, model: string) => {
     if (props.disabled) return;
+    // Removing a focused option makes Base UI reclaim focus on the next frame.
+    const popup = popupRef.current;
+    if (popup?.ownerDocument.activeElement?.closest("[data-model-picker-effort]")) {
+      popup.focus({ preventScroll: true });
+    }
     props.onInstanceModelChange(instanceId, model);
     if (!composer) {
       setIsMenuOpen(false);
       return;
     }
     // The new model's levels render on commit.
-    const view = popupRef.current?.ownerDocument.defaultView ?? window;
-    view.requestAnimationFrame(() => focusEffort("levels"));
+    popup?.ownerDocument.defaultView?.requestAnimationFrame(() => focusEffort("levels"));
   };
 
   const shortcutLabel = props.keybindings
@@ -469,16 +475,24 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         touchBackdrop
       >
         {composer ? (
-          <div className="flex max-h-(--available-height) w-116 max-w-[calc(var(--available-width)-2px)] flex-col">
-            {/* Keep the rail still when the new model has a different number of options. */}
-            <div className="flex h-96 min-h-0 flex-col">
+          <div className="flex max-h-(--available-height) w-128 max-w-[calc(var(--available-width)-2px)] flex-col">
+            {/* Match the search field's 10.5 spacing units plus its divider. Leave room for seven levels. */}
+            <div
+              data-composer-model-picker
+              className={cn(
+                "flex min-h-0 [--picker-row:--spacing(9)] [--picker-gap:--spacing(0.5)]",
+                "[--picker-header:calc(--spacing(10.5)+1px)] [--picker-inset:--spacing(2.5)]",
+                "h-[calc(var(--picker-header)+2*var(--picker-inset)+7*var(--picker-row)+6*var(--picker-gap))]",
+              )}
+            >
               {picker}
               <div
+                key={modelPickerModelKey(activeInstanceId, props.model)}
                 data-model-picker-effort
-                className="flex max-h-[45%] min-h-0 shrink-0 flex-col border-t border-border/70 bg-muted/40"
+                className="@container/effort flex w-1/3 min-w-30 shrink-0 flex-col border-s border-border/70 bg-muted/40"
                 onKeyDown={(event) => {
                   if (
-                    (event.key !== "ArrowUp" && event.key !== "ArrowLeft") ||
+                    event.key !== "ArrowLeft" ||
                     event.altKey ||
                     event.ctrlKey ||
                     event.metaKey ||
@@ -490,7 +504,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                   searchInputRef.current?.focus();
                 }}
               >
-                {composer.renderOptions(triggerTitle)}
+                {composer.options}
               </div>
             </div>
             {composer.footer}
