@@ -469,7 +469,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         touchBackdrop
       >
         {composer ? (
-          <div className="flex max-h-(--available-height) w-116 max-w-[calc(var(--available-width)-2px)] flex-col">
+          <div className="flex max-h-(--available-height) w-152 max-w-[calc(var(--available-width)-2px)] flex-col">
             {/* Keep the rail still when the new model has a different number of options. */}
             <div className="flex h-96 min-h-0 flex-col">
               {picker}

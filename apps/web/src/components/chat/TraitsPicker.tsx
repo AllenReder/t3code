@@ -163,15 +163,8 @@ function getSelectedTraits(input: ModelTraitsInput, resolve: MessageResolver) {
         caps,
         selections: modelOptions,
       });
-  const selectDescriptors = descriptors.filter((descriptor) => descriptor.type === "select");
-  const booleanDescriptors = descriptors.filter((descriptor) => descriptor.type === "boolean");
-  const primarySelectDescriptor = selectDescriptors[0] ?? null;
-  const contextWindowDescriptor =
-    selectDescriptors.find((descriptor) => descriptor.id === "contextWindow") ?? null;
-  const fastModeDescriptor =
-    booleanDescriptors.find((descriptor) => descriptor.id === "fastMode") ?? null;
-  const hasThinking = booleanDescriptors.some(({ id }) => id === "thinking");
-
+  const primarySelectDescriptor =
+    descriptors.find((descriptor) => descriptor.type === "select") ?? null;
   const ultrathinkPromptControlled =
     allowPromptInjectedEffort &&
     (primarySelectDescriptor?.promptInjectedValues?.length ?? 0) > 0 &&
@@ -179,20 +172,11 @@ function getSelectedTraits(input: ModelTraitsInput, resolve: MessageResolver) {
   const ultrathinkInBodyText = ultrathinkPromptControlled && promptUltrathink === "body";
   return {
     descriptors,
-    selectDescriptors,
-    booleanDescriptors,
     primarySelectDescriptor,
-    contextWindowDescriptor,
-    fastModeDescriptor,
     ultrathinkPromptControlled,
     ultrathinkInBodyText,
     modelIsUnavailable,
     modelSelection,
-    hasAnyControls:
-      primarySelectDescriptor !== null ||
-      hasThinking ||
-      fastModeDescriptor !== null ||
-      (modelIsUnavailable && descriptors.length > 0),
     selectValue: (descriptor: SelectProviderOptionDescriptor) =>
       ultrathinkPromptControlled && descriptor === primarySelectDescriptor
         ? "ultrathink"
@@ -226,7 +210,7 @@ export function getReasoningTraitStep(
     m,
   );
   if (selected.modelIsUnavailable || selected.ultrathinkInBodyText) return null;
-  const descriptor = selected.selectDescriptors.find(isReasoningSelect);
+  const descriptor = selected.descriptors.find(isReasoningSelect);
   const choices = descriptor ? selectableProviderOptionChoices(descriptor) : [];
   if (!descriptor || choices.length < 2) return null;
   const current = selected.selectValue(descriptor);
@@ -243,8 +227,11 @@ export function getReasoningTraitStep(
   return change?.modelOptions ? { prompt: change.prompt, modelOptions: change.modelOptions } : null;
 }
 
-/** The model's traits with their shown values, and writers that persist a change. */
-export function useTraitsSelection(input: TraitsSelectionInput | null) {
+/** The picker shows only visible traits. Edits must preserve the full selection. */
+export function useTraitsSelection(
+  input: TraitsSelectionInput | null,
+  isVisible?: (option: ProviderOptionDescriptor) => boolean,
+) {
   const setProviderModelOptions = useComposerDraftStore((store) => store.setProviderModelOptions);
   const resolve = useMessages();
   if (!input) return null;
@@ -266,9 +253,18 @@ export function useTraitsSelection(input: TraitsSelectionInput | null) {
     input.onDraftModelOptionsChange?.();
   };
   const selected = getSelectedTraits(input, resolve);
+  const descriptors = isVisible ? selected.descriptors.filter(isVisible) : selected.descriptors;
+  const selectDescriptors = descriptors.filter((descriptor) => descriptor.type === "select");
+  const booleanDescriptors = descriptors.filter((descriptor) => descriptor.type === "boolean");
+  const contextWindowDescriptor =
+    selectDescriptors.find((descriptor) => descriptor.id === "contextWindow") ?? null;
+  const fastModeDescriptor =
+    booleanDescriptors.find((descriptor) => descriptor.id === "fastMode") ?? null;
+  const hasThinking = booleanDescriptors.some(({ id }) => id === "thinking");
+
   const trigger = buildTraitsTriggerDisplay(
     {
-      descriptors: selected.descriptors,
+      descriptors,
       primarySelectDescriptorId: selected.primarySelectDescriptor?.id ?? null,
       ultrathinkPromptControlled: selected.ultrathinkPromptControlled,
       modelSelection: selected.modelSelection,
@@ -278,6 +274,16 @@ export function useTraitsSelection(input: TraitsSelectionInput | null) {
   );
   return {
     ...selected,
+    descriptors,
+    selectDescriptors,
+    booleanDescriptors,
+    contextWindowDescriptor,
+    fastModeDescriptor,
+    hasAnyControls:
+      selectDescriptors.length > 0 ||
+      hasThinking ||
+      fastModeDescriptor !== null ||
+      (selected.modelIsUnavailable && descriptors.length > 0),
     trigger,
     changeSelect: (descriptor: SelectProviderOptionDescriptor, value: string) => {
       // Whether a pick applies, and the options it writes, do not depend on the prompt text.

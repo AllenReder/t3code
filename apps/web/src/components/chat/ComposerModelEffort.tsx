@@ -78,7 +78,7 @@ function effortControl(
 
 /** The trigger, effort strip and footer share one selection, including prompt-controlled values. */
 export function useComposerModelOptions(input: TraitsSelectionInput | null) {
-  const traits = useTraitsSelection(input);
+  const traits = useTraitsSelection(input, (option) => option.id !== "cyberAccessProgram");
   const resolve = useMessages();
   if (!traits) return null;
 
@@ -279,7 +279,7 @@ function EffortSegments({ effort }: { effort: ReturnType<typeof effortControl> }
         aria-label={effort.label}
         aria-orientation="horizontal"
         data-glide-scope
-        className="@container/effort relative isolate flex shrink-0 overflow-x-auto rounded-lg bg-input/40 p-0.5"
+        className="relative isolate flex shrink-0 overflow-x-auto rounded-lg bg-input/40 p-0.5"
       >
         <GlideThumb
           axis="x"
@@ -289,6 +289,7 @@ function EffortSegments({ effort }: { effort: ReturnType<typeof effortControl> }
           const selected = index === selectedIndex;
           const tabStop = index === Math.max(0, selectedIndex);
           const glyph = glyphs?.get(choice.id);
+          const label = choice.id === "xhigh" ? "XHigh" : choice.label;
           return (
             <SharedTooltipTrigger
               key={choice.id}
@@ -309,12 +310,10 @@ function EffortSegments({ effort }: { effort: ReturnType<typeof effortControl> }
                   disabled={locked}
                   data-glide-chosen={selected ? choice.id : undefined}
                   data-effort-row={tabStop || undefined}
-                  data-effort-level={choice.label}
+                  data-effort-level={label}
                   tabIndex={tabStop ? 0 : -1}
                   className={cn(
-                    "relative flex h-7 min-w-7 flex-auto cursor-pointer items-center justify-center gap-0.75 rounded-md px-1 text-xs font-medium text-muted-foreground outline-none @max-[20rem]/effort:px-0.5 @max-[20rem]/effort:text-2xs",
-                    choices.length > 5 &&
-                      "px-0.5 text-2xs @max-[27rem]/effort:h-10 @max-[27rem]/effort:flex-col @max-[27rem]/effort:gap-0.5",
+                    "@container relative flex min-w-11.5 flex-1 cursor-pointer items-center rounded-md font-medium text-muted-foreground outline-none",
                     "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-64 aria-checked:text-foreground forced-colors:aria-checked:outline-2 forced-colors:aria-checked:outline-solid forced-colors:aria-checked:-outline-offset-2",
                     index > 0 &&
                       "before:absolute before:start-0 before:h-3 before:w-px before:rounded-full before:bg-foreground/15 motion-safe:before:transition-opacity",
@@ -324,8 +323,12 @@ function EffortSegments({ effort }: { effort: ReturnType<typeof effortControl> }
                 />
               }
             >
-              {glyph ? <EffortGlyph glyph={glyph} active={selected} size="xs" /> : null}
-              <span className="max-w-full truncate">{choice.label}</span>
+              <span className="grid h-10 w-full grid-cols-1 grid-rows-2 place-items-center justify-center py-0.5 @min-[5rem]:flex @min-[5rem]:h-7 @min-[5rem]:gap-0.75">
+                {glyph ? <EffortGlyph glyph={glyph} active={selected} size="xs" /> : null}
+                <span className="max-w-full truncate text-2xs only:row-span-full @max-[3.125rem]:tracking-tighter @max-[3.5rem]:text-3xs @min-[6rem]:text-xs">
+                  {label}
+                </span>
+              </span>
             </SharedTooltipTrigger>
           );
         })}
