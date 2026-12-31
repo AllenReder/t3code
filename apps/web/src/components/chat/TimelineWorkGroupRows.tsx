@@ -25,7 +25,7 @@ import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { escapeAsterisksOutsideMath } from "~/markdown/wordsHast";
 import { assetMediaActionsSource } from "./ChatMarkdownMedia";
-import { ChevronDownIcon, ChevronRightIcon, Minimize2Icon, XIcon } from "lucide-react";
+import { ChevronRightIcon, Minimize2Icon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import {
@@ -194,6 +194,7 @@ function ExpandedWorkGroupEntries({
   workspaceRoot: string | undefined;
 }) {
   const { workGroupViewState: viewState, onToggleWorkEntry } = use(TimelineRowCtx);
+  const { hasSelection } = use(TimelineRowActivityCtx);
   const gt = useGT();
   const [initialScrollIndex] = useState(() =>
     resolveWorkGroupScrollIndex(entries, viewState.scrollPositions.get(anchorKey)),
@@ -209,6 +210,7 @@ function ExpandedWorkGroupEntries({
     setAppendState({
       entries,
       follow:
+        !hasSelection &&
         fades.viewportHeight > 0 &&
         shouldFollowWorkGroupAppend(appendState.entries, entries, fades.bottom ? Infinity : 0),
     });
@@ -327,7 +329,9 @@ function ExpandedWorkGroupEntries({
           recycleItems
           {...(initialScrollIndex ? { initialScrollIndex } : {})}
           maintainScrollAtEnd={
-            appendState.follow ? { animated: false, on: { dataChange: true } } : false
+            appendState.follow && !hasSelection
+              ? { animated: false, on: { dataChange: true } }
+              : false
           }
           maintainScrollAtEndThreshold={1 / Math.max(1, fades.viewportHeight)}
           // Measure the restored row even when an intra-row offset puts its
@@ -374,7 +378,6 @@ export function WorkDisclosure({
 }) {
   const gt = useGT();
   const count = agents?.running ?? 0;
-  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
     <button
       type="button"
@@ -394,7 +397,12 @@ export function WorkDisclosure({
           </>
         ) : null}
       </span>
-      <Chevron className="size-3.5 shrink-0" />
+      <ChevronRightIcon
+        className={cn(
+          "size-3.5 shrink-0 motion-safe:transition-transform motion-safe:duration-150",
+          expanded && "rotate-90",
+        )}
+      />
     </button>
   );
 }
@@ -750,6 +758,8 @@ export function LiveWorkEntryTimelineRow({
             <span className="line-clamp-4 w-fit text-start" dir={textDirection(thoughtLine)}>
               <ChatMarkdown
                 inline
+                isStreaming={row.active}
+                streamingId={row.thought?.id}
                 text={escapeAsterisksOutsideMath(thoughtLine)}
                 cwd={ctx.markdownCwd}
                 parseRawHtml={false}
@@ -771,6 +781,8 @@ export function LiveWorkEntryTimelineRow({
           ) : thoughtPreview !== null ? (
             <ChatMarkdown
               inline
+              isStreaming={row.active}
+              streamingId={row.entry.id}
               text={thoughtPreview}
               cwd={ctx.markdownCwd}
               parseRawHtml={false}

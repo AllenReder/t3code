@@ -1,3 +1,4 @@
+import { imageOrigin } from "./imagePreviewMotion";
 import { mediaKindFromPath } from "@t3tools/shared/mediaPreview";
 import { mediaUrlReference } from "@t3tools/client-runtime/media-reference";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -40,9 +41,9 @@ export function markdownImageGallery(
       (!markdownImageItems.has(element) && index < 0 && item.src === selected.src)
     ) {
       index = images.length;
-      images.push(selected);
+      images.push({ ...selected, thumbnail: imageOrigin(image) });
     } else {
-      images.push(item);
+      images.push({ ...item, thumbnail: imageOrigin(image) });
     }
   }
   return index < 0 ? { images: [selected], index: 0 } : { images, index };

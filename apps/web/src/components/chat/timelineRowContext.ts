@@ -118,6 +118,7 @@ export interface TimelineRowSharedState {
 
 export interface TimelineRowActivityState {
   isWorking: boolean;
+  hasSelection: boolean;
   isCompacting: boolean;
   isRevertingCheckpoint: boolean;
   awaitingUser: boolean;

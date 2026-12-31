@@ -58,6 +58,8 @@ const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
+import { useTimelineActivityMotion } from "./useTimelineActivityMotion";
+import { followStreamingEnd } from "./timelineEndMotion";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import {
   memo,
@@ -374,7 +376,7 @@ interface MessagesTimelineProps {
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
   contentInsetEndAdjustment: number;
-  onIsAtEndChange: (isAtEnd: boolean) => void;
+  onIsAtEndChange: (isAtEnd: boolean, resumeFollow?: boolean) => void;
   /** Disable while reading history to prevent LegendList re-pinning near the bottom. */
   liveFollowEnabled: boolean;
   /** Receives the list's viewport when it mounts; the returned cleanup runs when it goes away. */
@@ -988,10 +990,29 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
     setFullscreenAppRowId((current) => (fullscreen ? rowId : current === rowId ? null : current));
   };
-  const selectedRowIds = useSelectedTimelineRowIds(timelineViewportElement);
+  const selectionPause = useRef<{ threadKey: string; top: number } | null>(null);
+  const selectedRowIds = useTimelineSelection(timelineScrollNode, (selecting, node) => {
+    if (selecting) {
+      selectionPause.current = liveFollowEnabled
+        ? { threadKey: listIdentityKey, top: node.scrollTop }
+        : null;
+      navigateTimeline();
+      return;
+    }
+    const paused = selectionPause.current;
+    selectionPause.current = null;
+    if (!restoringThreadPosition && !citationPositioning && !findActive) {
+      const atEnd = resolveTimelineIsAtEnd(listRef.current?.getState());
+      const resume =
+        atPhysicalEnd(node) ||
+        (paused?.threadKey === listIdentityKey && node.scrollTop >= paused.top - 1);
+      if (atEnd !== undefined) onIsAtEndChange(atEnd, resume);
+    }
+  });
+  const hasSelection = selectedRowIds !== null;
   const alwaysRenderIndices = [
     ...(restoringAlwaysRender?.indices ?? []),
-    ...timelineRowSpanIndices(rows, selectedRowIds),
+    ...timelineRowSpanIndices(rows, selectedRowIds ?? []),
   ];
   // Screen readers can only reach headings in the DOM. Keeping the first and
   // last messages mounted lets heading navigation wrap to either end.
@@ -1102,10 +1123,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
     minimapRef.current?.setCurrentIndex(nextCurrentIndex);
     // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
-    minimapRef.current?.setAtEnd(
-      viewport !== undefined &&
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
-    );
+    minimapRef.current?.setAtEnd(viewport !== undefined && atPhysicalEnd(viewport));
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
@@ -1255,9 +1273,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
 
   const handleScroll = () => {
     if (restoringThreadPosition || listRef.current?.getState?.().data !== rows) return;
+    const previous = lastRememberedRef.current;
     const isAtEnd = rememberPosition(liveFollowEnabled && !anchoredEndSpace);
-    if (isAtEnd !== undefined && !citationPositioning) {
-      onIsAtEndChange(isAtEnd);
+    if (isAtEnd !== undefined && !citationPositioning && (!isAtEnd || !hasSelection)) {
+      const node = viewportRef.current?.scrollNode;
+      // A small upward gesture can stay inside the end band. Re-arm on an actual
+      // downward return, never on a layout notification at the same position.
+      const returned =
+        !liveFollowEnabled &&
+        isAtEnd &&
+        node !== undefined &&
+        previous?.threadKey === listIdentityKey &&
+        node.scrollTop > previous.position.scrollOffset &&
+        atPhysicalEnd(node);
+      onIsAtEndChange(isAtEnd, returned);
     }
     scheduleMinimapRefresh();
     if (historyControls !== undefined || historyAutoLoadRef.current.phase !== "idle") {
@@ -1380,6 +1409,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     (restoringThreadPosition && opensAwayFromEnd) ||
     anchoredEndSpace ||
     !liveFollowEnabled ||
+    hasSelection ||
     fullscreenAppRowId !== null
       ? false
       : isWorking &&
@@ -1389,6 +1419,42 @@ const ConversationTimeline = memo(function ConversationTimeline({
           !insetSettling
         ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
         : TIMELINE_MAINTAIN_SCROLL_AT_END;
+  useTimelineActivityMotion(
+    listRef,
+    rows,
+    !historyAutoLoadSuppressed &&
+      !syncing &&
+      !prefersReducedMotion &&
+      (liveFollowEnabled || !isWorking) &&
+      !hasSelection &&
+      !historyLoading,
+    isWorking,
+    listIdentityKey,
+  );
+  const followingStream = !historyAutoLoadSuppressed && isWorking && maintainScrollAtEnd !== false;
+  const isFollowingStream = useStableCallback(() => followingStream);
+  const settleStreamingEnd = useStableCallback((viewport: TimelineViewport, threadKey: string) => {
+    const list = listRef.current;
+    if (!list || viewportRef.current !== viewport || listIdentityKey !== threadKey) return;
+    if (maintainScrollAtEnd && !historyAutoLoadSuppressed) {
+      void list.scrollToEnd({ animated: false });
+    } else {
+      list.cancelScroll();
+    }
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Bind the live scroll driver only after history and opening layout settle.
+  useLayoutEffect(() => {
+    if (
+      attachedViewport &&
+      followingStream &&
+      maintainScrollAtEnd === TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
+    ) {
+      return followStreamingEnd(attachedViewport, () =>
+        settleStreamingEnd(attachedViewport, listIdentityKey),
+      );
+    }
+  }, [attachedViewport, maintainScrollAtEnd, followingStream, settleStreamingEnd, listIdentityKey]);
+
   // Legend animates every end pin of an animated list and queues resize pins behind a running
   // smooth scroll, so narrowing the timeline or shrinking its height pushes the live end away.
   // The scroll observer fires before Legend's item ResizeObserver, so also pin after rewrapped
@@ -1553,6 +1619,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null;
   const activityState: TimelineRowActivityState = {
     isWorking,
+    hasSelection,
     isCompacting: compactionAwaitingRow,
     isRevertingCheckpoint,
     backgroundWorktreeSetup,
@@ -1641,13 +1708,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     registerTimeline?.(scrollNode);
     setTimelineScrollNode(scrollNode);
     const viewport = scrollNode
-      ? attachTimelineViewport(scrollNode, (frame) => {
-          const rowId = frame.closest<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowId;
-          if (rowId && list) {
-            list.cancelScroll();
-            list.anchorVisibleContent({ key: rowId });
-          }
-        })
+      ? attachTimelineViewport(
+          scrollNode,
+          (frame) => {
+            const rowId =
+              frame.closest<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowId;
+            if (rowId && list) {
+              list.cancelScroll();
+              list.anchorVisibleContent({ key: rowId });
+            }
+          },
+          isFollowingStream,
+        )
       : null;
     viewportRef.current = viewport;
     setAttachedViewport(viewport);
@@ -2072,38 +2144,58 @@ function isMessageRow(row: MessagesTimelineRow) {
   return row.kind === "message" && row.message.role !== "system";
 }
 
+function atPhysicalEnd(node: HTMLElement) {
+  return node.scrollHeight - node.clientHeight - node.scrollTop <= 1;
+}
+
 // LegendList recycles a row's container once it leaves the draw buffer, which
 // moves a native selection's ends onto other rows. Pin the selected rows.
-function useSelectedTimelineRowIds(viewport: HTMLElement | null) {
-  const [rowIds, setRowIds] = useState<ReadonlyArray<string>>([]);
+function useTimelineSelection(
+  viewport: HTMLElement | null,
+  onChange: (selecting: boolean, node: HTMLElement) => void,
+) {
+  const reportSelection = useStableCallback(onChange);
+  // A selection in the footer pauses follow even though it pins no virtual rows.
+  const [rowIds, setRowIds] = useState<ReadonlyArray<string> | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange to track which timeline rows a native selection covers
   useEffect(() => {
     if (!viewport) return;
     // A thread pop-out shows the timeline in another window than the one running this code.
     const viewportDocument = viewport.ownerDocument;
+    let selecting = false;
     const update = () => {
       const selection = viewportDocument.getSelection();
       const range =
         selection && !selection.isCollapsed && selection.rangeCount > 0
           ? selection.getRangeAt(0)
           : null;
-      const next: string[] = [];
-      if (range?.intersectsNode(viewport)) {
+      const next: string[] | null = range?.intersectsNode(viewport) ? [] : null;
+      if (next && range) {
         for (const row of viewport.querySelectorAll<HTMLElement>("[data-timeline-row-id]")) {
           const rowId = row.dataset.timelineRowId;
           if (rowId && range.intersectsNode(row)) next.push(rowId);
         }
       }
+      const hasSelection = next !== null;
+      if (selecting !== hasSelection) {
+        selecting = hasSelection;
+        reportSelection(selecting, viewport);
+      }
       setRowIds((current) =>
-        current.length === next.length && current.every((id, i) => id === next[i]) ? current : next,
+        current &&
+        next &&
+        current.length === next.length &&
+        current.every((id, i) => id === next[i])
+          ? current
+          : next,
       );
     };
     viewportDocument.addEventListener("selectionchange", update);
     return () => {
       viewportDocument.removeEventListener("selectionchange", update);
-      setRowIds([]);
+      setRowIds(null);
     };
-  }, [viewport]);
+  }, [viewport, reportSelection]);
   return rowIds;
 }
 

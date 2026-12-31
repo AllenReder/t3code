@@ -1,4 +1,4 @@
-import { memo, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { useGT } from "gt-react";
 import {
@@ -42,6 +42,8 @@ import { registerChatOverlay } from "./threadOverlayRetention";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
 import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { createImagePreviewMotion } from "./imagePreviewMotion";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 
 interface ExpandedImageDialogProps {
@@ -156,7 +158,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   // The host unmounts the dialog outright, so Base UI never runs finalFocus. Without
   // this, focus stays on the removed dialog, and the composer that owned the opener
   // reads that as a blur and rests. Preserve mouse focus when Escape closes it.
-  const close = () => {
+  const finishClose = () => {
     flushSync(onClose);
     const { target, focusVisible } = returnFocus;
     if (target?.isConnected) target.focus({ preventScroll: true, focusVisible });
@@ -168,6 +170,13 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const index =
     imageCount > 0 ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount : 0;
   const previewItem = preview.images[index];
+  const [motion] = useState(createImagePreviewMotion);
+  const imageReady = useStableCallback((frame: HTMLElement) => {
+    motion.ready(frame, index === preview.index ? previewItem?.thumbnail : undefined);
+  });
+  const close = () => motion.close(previewItem?.thumbnail, finishClose);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Leaving this thread must not focus its opener or close another thread's preview.
+  useLayoutEffect(() => motion.dispose, [motion]);
   const editedImage = editedImages[index];
   const item =
     previewItem && editedImage
@@ -217,6 +226,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   };
 
   const navigateImage = (direction: -1 | 1) => {
+    if (motion.isClosing()) return;
     if (editing) {
       if (editStatus.dirty) return;
       exitEdit();
@@ -285,6 +295,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         {...composerFloatingLayerProps}
         variant="media"
         mediaControlsPlacement="inside"
+        data-thumbnail-preview={preview.images[preview.index]?.thumbnail ? "" : undefined}
         showCloseButton={false}
         bottomStickOnMobile={false}
         className="row-start-1 h-full max-h-[92vh] w-[92vw] max-w-[92vw] items-center justify-center overflow-visible [--media-width:92vw] [--media-height:min(calc((100vh-var(--native-titlebar-height,0px))*0.86),calc(100vh-var(--native-titlebar-height,0px)-160px))] sm:[--media-width:calc(92vw-96px)]"
@@ -325,6 +336,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             type="button"
             size="icon"
             variant="media-navigation"
+            data-preview-control
             className="left-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
             aria-label={gt`Previous media`}
             disabled={editing && editStatus.dirty}
@@ -336,6 +348,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         <MediaActions source={actionsSource} showTooltip={false}>
           <div className="relative isolate z-10 flex max-h-full max-w-[var(--media-width)] flex-col items-center">
             <div
+              data-preview-control
               className={cn(
                 "mb-2 flex w-full min-w-[min(14rem,var(--media-width))] items-center gap-2 contain-inline-size",
                 editing && "invisible",
@@ -434,6 +447,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             ) : (
               <ZoomableImage
                 ref={zoomableImageRef}
+                onReady={previewItem?.thumbnail ? imageReady : undefined}
                 key={`${index}:${item.src}`}
                 src={item.src}
                 name={item.name}
@@ -465,6 +479,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             type="button"
             size="icon"
             variant="media-navigation"
+            data-preview-control
             className="right-0 top-auto bottom-0 translate-y-0 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
             aria-label={gt`Next media`}
             disabled={editing && editStatus.dirty}

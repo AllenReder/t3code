@@ -277,10 +277,11 @@ export function GuestPendingMessages({
   );
   if (share === null || pending.length === 0) return null;
   const guestName = share.guestName ?? gt`Guest`;
-  const openImage = (attachment: ChatAttachment) => {
+  const openImage = (attachment: ChatAttachment, opener: HTMLElement) => {
     const preview = buildExpandedImagePreview(
       images.map((image) => ({ ...image, previewUrl: imageUrlById.get(image.id) ?? "" })),
       attachment.id,
+      { opener },
     );
     if (preview) onImageExpand(preview);
   };
@@ -300,6 +301,7 @@ export function GuestPendingMessages({
 
   return (
     <ol
+      data-image-gallery
       className="chat-content-lane flex flex-col gap-4 pb-4"
       aria-label={gt`${plural(
         { count: pending.length },

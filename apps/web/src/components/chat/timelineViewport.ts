@@ -96,6 +96,7 @@ const WHEEL_SCROLL_WINDOW_MS = 150;
 export function attachTimelineViewport(
   scrollNode: HTMLElement,
   onFrameResize?: (frame: HTMLIFrameElement) => void,
+  followingStream?: () => boolean,
 ): TimelineViewport & {
   readonly dispose: () => void;
 } {
@@ -207,7 +208,9 @@ export function attachTimelineViewport(
         height: scrollNode.scrollHeight,
         programmatic: programmaticHolds > 0,
       }) &&
-      (middleScrollPending ||
+      // While streaming, also honor direct scrolling from accessibility tools or an overlay scrollbar.
+      (followingStream?.() ||
+        middleScrollPending ||
         event.timeStamp - lastDiagonalWheel < WHEEL_SCROLL_WINDOW_MS ||
         selectingText() ||
         frameHasInput()) &&

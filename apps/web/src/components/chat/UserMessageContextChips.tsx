@@ -240,9 +240,11 @@ function UserMessagePreviewAnnotationDetails(props: {
           type="button"
           className="block max-h-64 w-full cursor-zoom-in overflow-hidden border-b border-border/70 bg-muted"
           aria-label={gt`Preview ${{ name: props.image.name }}`}
-          onClick={() => {
+          onClick={(event) => {
             if (!props.image) return;
-            const preview = buildExpandedImagePreview([props.image], props.image.id);
+            const preview = buildExpandedImagePreview([props.image], props.image.id, {
+              opener: event.currentTarget,
+            });
             if (preview) ctx.onImageExpand(preview);
           }}
         >

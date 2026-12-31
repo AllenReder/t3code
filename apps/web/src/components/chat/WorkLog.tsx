@@ -186,6 +186,12 @@ export function WorkLogDetails({
   useLayoutEffect(() => {
     const scroller = scrollerRef.current;
     if (followLive && atLiveEdgeRef.current && scroller) {
+      const selection = scroller.ownerDocument.getSelection();
+      if (selection && !selection.isCollapsed && selection.containsNode(scroller, true)) {
+        atLiveEdgeRef.current =
+          scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= LIVE_EDGE_PX;
+        return;
+      }
       scroller.scrollTop = scroller.scrollHeight;
     }
   });

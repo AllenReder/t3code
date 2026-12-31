@@ -248,6 +248,7 @@ export function ComposerAttachmentMediaRow({
   }
   return (
     <div
+      data-image-gallery
       className={cn(
         "mb-3 flex max-w-full gap-2",
         pendingSnapShotIds.length > 0 ||
@@ -291,13 +292,13 @@ export function ComposerAttachmentMediaRow({
                   className={cn("h-full w-full", ready && "cursor-zoom-in")}
                   aria-label={gt`Preview ${{ name: image.name }}`}
                   disabled={!ready}
-                  onClick={() => {
-                    const preview = buildExpandedImagePreview(
-                      images,
-                      image.id,
+                  data-preview-id={image.id}
+                  onClick={(event) => {
+                    const preview = buildExpandedImagePreview(images, image.id, {
                       onCopySnapshot,
                       onSaveImageEdit,
-                    );
+                      opener: event.currentTarget,
+                    });
                     if (!preview) return;
                     onExpandImage(preview);
                   }}
@@ -687,7 +688,11 @@ export function ComposerRestingImagePreviews({
   const counts = getRestingComposerImagePreviewCounts(images.length);
   const visibleImages = images.slice(0, counts.visibleCount);
   return (
-    <div data-chat-composer-resting-images="true" className="flex shrink-0 items-center gap-1 ps-1">
+    <div
+      data-image-gallery
+      data-chat-composer-resting-images="true"
+      className="flex shrink-0 items-center gap-1 ps-1"
+    >
       {visibleImages.map((image) => (
         <button
           key={image.id}
@@ -695,13 +700,13 @@ export function ComposerRestingImagePreviews({
           className="relative size-7 shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-border/70 bg-muted/60"
           aria-label={gt`Preview ${{ name: image.name }}`}
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => {
-            const preview = buildExpandedImagePreview(
-              allImages,
-              image.id,
+          data-preview-id={image.id}
+          onClick={(event) => {
+            const preview = buildExpandedImagePreview(allImages, image.id, {
               onCopySnapshot,
               onSaveImageEdit,
-            );
+              opener: event.currentTarget,
+            });
             if (preview) onExpandImage(preview);
           }}
         >

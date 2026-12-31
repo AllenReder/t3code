@@ -571,7 +571,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   };
   const onTimelineFooterGrowStable = useStableCallback(onTimelineFooterGrow);
 
-  const onIsAtEndChange = (isAtEnd: boolean) => {
+  const onIsAtEndChange = (isAtEnd: boolean, resumeFollow = false) => {
     const scroll = visitScroll();
     if (!isAtEnd && readFollow().mode === "following") {
       scroll.showScrollDebouncer.cancel();
@@ -579,7 +579,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
       return;
     }
     const { before, after } = followStore.dispatch(visit, {
-      type: isAtEnd ? "reachedEnd" : "leftEnd",
+      type: !isAtEnd ? "leftEnd" : resumeFollow ? "followEnd" : "reachedEnd",
     });
     if (after === before) return;
     if (after.mode === "following") {

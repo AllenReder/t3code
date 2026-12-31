@@ -1018,12 +1018,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const previewFile = composerFiles.find((file) => file.id === previewFileId);
   const expandComposerImage = (imageId: string) => {
     const preview =
-      buildExpandedImagePreview(
-        composerImages,
-        imageId,
-        copyComposerSnapshotStable,
-        saveComposerImageEditStable,
-      ) ??
+      buildExpandedImagePreview(composerImages, imageId, {
+        onCopySnapshot: copyComposerSnapshotStable,
+        onSaveImageEdit: saveComposerImageEditStable,
+      }) ??
       buildExpandedImagePreview(
         (activeEditingQueuedAttachments ?? []).flatMap(({ attachment, url }) =>
           isQueuedImageAttachment(attachment) && url ? [{ ...attachment, previewUrl: url }] : [],
