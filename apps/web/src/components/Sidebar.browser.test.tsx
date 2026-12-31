@@ -48,6 +48,7 @@ import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
+import { settleAndAdvance } from "../settleAndAdvance";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
@@ -672,6 +673,7 @@ describe("sidebar render isolation", () => {
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
       ...threadShell(activeProject.id, index),
       activeOrderKey,
+      hasPendingUserInput: index === 3,
     }));
     const keys = threads.map((thread) =>
       scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
@@ -692,11 +694,13 @@ describe("sidebar render isolation", () => {
     );
     vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
     vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
-    vi.mocked(readThreadShell).mockImplementation((ref) =>
-      ref.threadId === settledThread.id && settle.mock.calls.length > 0
-        ? { ...settledThread, settledOverride: "settled", settledAt: settledThread.createdAt }
-        : (threads.find((thread) => thread.id === ref.threadId) ?? null),
-    );
+    vi.mocked(readThreadShell).mockImplementation((ref) => {
+      const thread = threads.find((candidate) => candidate.id === ref.threadId);
+      if (!thread) return null;
+      return settle.mock.calls.some(([call]) => call.input.threadId === thread.id)
+        ? { ...thread, settledOverride: "settled", settledAt: thread.createdAt }
+        : thread;
+    });
     stack.defer(() => {
       vi.mocked(useNowMinute).mockReset();
       vi.mocked(useProjects).mockReset();
@@ -760,6 +764,13 @@ describe("sidebar render isolation", () => {
       input: { threadId: settledThread.id },
     });
     await expect.element(row(2)).toHaveAttribute("aria-current", "page");
+
+    // The open thread is read, so the inbox leaves it out. Settling it still advances.
+    await screen.getByRole("button", { name: "Inbox (1)" }).click();
+    await expect.element(screen.getByText("Thread 2", { exact: true })).not.toBeInTheDocument();
+    stack.defer(() => ThreadUndo.invalidate("settle", keys[2]!));
+    settleAndAdvance(scopeThreadRef(threads[2]!.environmentId, threads[2]!.id));
+    await expect.element(row(3)).toHaveAttribute("aria-current", "page");
   });
 
   it("only re-renders the search results whose highlight changes", async () => {

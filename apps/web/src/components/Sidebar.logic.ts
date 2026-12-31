@@ -4,15 +4,14 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import type {
-  ThreadListPartition,
-  ThreadListSection,
+import {
+  resolveProjectFolderDot,
+  type ThreadListPartition,
+  type ThreadListSection,
 } from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
-  resolveThreadListRowStatus,
   resolveThreadListStatus,
-  resolveThreadRequest,
   type ThreadListStatusInput,
   waitsOnlyOnUserAction,
 } from "@t3tools/client-runtime/state/thread-status";
@@ -1046,24 +1045,13 @@ export function sidebarInboxThreads(
   >,
   localVisits: Readonly<Record<string, string>> | null,
 ) {
-  const inbox: SidebarThreadSummary[] = [];
   // A completed thread can still be in Working during the shelf's exit grace.
-  for (const threads of [sections.pinnedThreads, sections.activeThreads, sections.workingThreads]) {
-    for (const thread of threads) {
-      const row = sidebarThreadWithVisit(thread, localVisits);
-      const status = resolveThreadListRowStatus(row);
-      const done = status === "ready" && hasUnseenCompletion(row);
-      if (
-        done ||
-        status === "failed" ||
-        status === "limited" ||
-        resolveThreadRequest(row) !== null
-      ) {
-        inbox.push(thread);
-      }
-    }
-  }
-  return inbox;
+  return [...sections.pinnedThreads, ...sections.activeThreads, ...sections.workingThreads].filter(
+    (thread) => {
+      const dot = resolveProjectFolderDot([sidebarThreadWithVisit(thread, localVisits)]);
+      return dot !== null && dot !== "working";
+    },
+  );
 }
 
 // Suppress trailing double-click navigation; keyboard and synthetic clicks use detail 0.
@@ -1204,7 +1192,7 @@ export function resolveWindowTitleThreadStatus(
   }
 }
 
-export { resolveProjectFolderDot as resolveSidebarFolderDot } from "@t3tools/client-runtime/state/thread-list";
+export { resolveProjectFolderDot as resolveSidebarFolderDot };
 
 /**
  * Keys the old per-project sidebar saved folder open state under, most

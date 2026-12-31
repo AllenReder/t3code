@@ -618,8 +618,7 @@ function useSidebarThreads(input: {
   });
 
   const localVisits = useSidebarLocalVisits(partition.visibleThreads);
-  const inbox = sidebarInboxThreads(partition, localVisits);
-  const filteredThreads = inboxOnly ? inbox : null;
+  const inboxThreads = sidebarInboxThreads(partition, localVisits);
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
@@ -683,30 +682,21 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const orderedThreads = filteredThreads ?? [
-    ...pinnedThreads,
-    ...(projectFolders === null
-      ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
-    ...visibleWorkingThreads,
-    ...visibleSnoozedThreads,
-    ...renderedSettledThreads,
-  ];
-  const groups = useSidebarOutlines({
-    sections: inboxOnly
-      ? []
-      : [
-          ["pinned", pinnedThreads],
-          ["active", projectFolders === null ? activeThreads : []],
-          ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-          ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-          ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-        ],
-    routeKey: routeRowThreadKey,
-    threadKeys: orderedThreads.map(threadShellKey),
-    settledThreads,
-    loadedThreads: threads,
-  });
+  const orderedThreads = inboxOnly
+    ? inboxThreads
+    : [
+        ...pinnedThreads,
+        ...(projectFolders === null
+          ? activeThreads
+          : projectFolders.flatMap((folder) => folder.threads)),
+        ...visibleWorkingThreads,
+        ...visibleSnoozedThreads,
+        ...renderedSettledThreads,
+      ];
+  // Opening a finished thread takes it out of the inbox, but its shortcuts still act on it.
+  const lookupThreads = inboxOnly
+    ? [...inboxThreads, ...routeThreadOnly(partition.visibleThreads, routeRowThreadKey)]
+    : orderedThreads;
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
@@ -719,11 +709,20 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
-    ...groups,
-    inboxCount: inbox.length,
+    inboxCount: inboxThreads.length,
     workingShelfEnabled,
-    searchableThreads: filteredThreads ?? partition.searchableThreads,
-    draggableThreadKeys: inboxOnly ? EMPTY_REORDERABLE_KEYS : partition.draggableThreadKeys,
+    threads,
+    searchableThreads: inboxOnly
+      ? inboxThreads
+      : optimisticDrop === null
+        ? partition.searchableThreads
+        : [
+            ...pinnedThreads,
+            ...activeThreads,
+            ...workingThreads,
+            ...snoozedThreads,
+            ...settledThreads,
+          ],
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
@@ -754,7 +753,8 @@ function useSidebarThreads(input: {
     renderedSettledThreads,
     visibleSnoozedThreads,
     visibleWorkingThreads,
-    threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
+    orderedThreadKeys: orderedThreads.map(threadShellKey),
+    threadByKey: new Map(lookupThreads.map((thread) => [threadShellKey(thread), thread] as const)),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
@@ -836,30 +836,29 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
-  const inDropOrder = (section: "pinned" | "active", items: readonly EnvironmentThreadShell[]) =>
-    optimisticDrop?.section === section && optimisticDrop.order !== null
-      ? orderItemsByPreferredIds({
-          items,
-          preferredIds: optimisticDrop.order,
-          getId: threadShellKey,
-        })
-      : items;
-  const pinnedThreads = inDropOrder("pinned", partition.pinnedThreads);
-  const activeThreads = inDropOrder("active", partition.activeThreads);
   return {
-    ...partition,
-    pinnedThreads,
-    activeThreads,
-    searchableThreads: optimisticDrop?.order
-      ? [
-          ...pinnedThreads,
-          ...activeThreads,
-          ...partition.workingThreads,
-          ...partition.snoozedThreads,
-          ...partition.settledThreads,
-        ]
-      : partition.searchableThreads,
+    pinnedThreads:
+      optimisticDrop?.section !== "pinned" || optimisticDrop.order === null
+        ? partition.pinnedThreads
+        : orderItemsByPreferredIds({
+            items: partition.pinnedThreads,
+            preferredIds: optimisticDrop.order,
+            getId: threadShellKey,
+          }),
     draggableThreadKeys,
+    activeThreads:
+      optimisticDrop?.section !== "active" || optimisticDrop.order === null
+        ? partition.activeThreads
+        : orderItemsByPreferredIds({
+            items: partition.activeThreads,
+            preferredIds: optimisticDrop.order,
+            getId: threadShellKey,
+          }),
+    workingThreads: partition.workingThreads,
+    snoozedThreads: partition.snoozedThreads,
+    settledThreads: partition.settledThreads,
+    visibleThreads: partition.visibleThreads,
+    searchableThreads: partition.searchableThreads,
     snoozeNow: preciseNow,
     inboxReturnAt: inboxObservation.returnedAt,
   };
@@ -1530,11 +1529,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     renderedSettledThreads,
     visibleSnoozedThreads,
     visibleWorkingThreads,
-    outlines,
-    groupOutlines,
-    groupOutlinesByGroup,
-    toggleGroup,
-    orderedThreadKeys,
+    orderedThreadKeys: allOrderedThreadKeys,
     threadByKey,
     settledThreadKeys,
     snoozedThreadKeys,
@@ -1563,6 +1558,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
 
   const setThreadGroups = useSetThreadGroups();
+  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
+    useSidebarOutlines({
+      sections: inboxOnly
+        ? []
+        : [
+            ["pinned", pinnedThreads],
+            ["active", projectFolders === null ? activeThreads : []],
+            ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+            ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+            ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+          ],
+      routeKey: routeRowThreadKey,
+      threadKeys: allOrderedThreadKeys,
+      settledThreads,
+      loadedThreads: threads,
+    });
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -1943,12 +1954,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const snoozedKeys = snoozedThreadKeysRef.current;
     const anchorKey = routeThreadKey === threadKey ? routeRowThreadKey : null;
     const currentIndex = orderedKeys.indexOf(anchorKey ?? threadKey);
+    // A read thread has left the inbox, so the next one is the first still waiting there.
     const nextCardRefs =
-      currentIndex === -1
+      currentIndex === -1 && !inboxOnly
         ? []
         : [
             ...orderedKeys.slice(currentIndex + 1),
-            ...(wrap ? orderedKeys.slice(0, currentIndex) : []),
+            ...(wrap ? orderedKeys.slice(0, Math.max(currentIndex, 0)) : []),
           ].flatMap((key) => {
             const thread = threadByKeyRef.current.get(key);
             return thread &&
@@ -2108,11 +2120,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   // Folder rows drag out to the composer or onto another project's folder. Folders own their
-  // order, so nothing sorts in the list.
+  // order, and the inbox shows only part of one, so nothing sorts in either list.
+  const canReorder = projectFolders === null && !inboxOnly;
   const isContextDrag =
-    projectFolders !== null ||
-    dragState?.contextDrag === true ||
-    dragState?.activeSection === "working";
+    !canReorder || dragState?.contextDrag === true || dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
@@ -2420,7 +2431,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       16;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
-      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
+      viewport && canReorder && activeSection !== "working" && !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
@@ -2510,7 +2521,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     });
   };
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
-  const emptyInbox = showThreadList && inboxOnly && inboxCount === 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
     showFullList &&
@@ -2801,7 +2811,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activationY: dragActivationY ?? null,
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null) return;
+    if (!canReorder) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -3936,51 +3946,57 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </div>
             </>
           ) : null}
-          {isSearchingThreads && threadSearchResults.length > 0 ? (
-            <DndContext
-              sensors={dndSensors}
-              autoScroll={false}
-              onDragStart={(event) => {
-                contextDragKeyRef.current = String(event.active.id);
-              }}
-            >
-              <SidebarThreadSearchResults
-                listRef={searchResultsListRef}
-                results={threadSearchResults}
-                resultKeys={searchResultKeys}
-                highlight={searchHighlight}
-                lostHighlightKey={lostSearchHighlightKey}
-                routeThreadKey={routeRowThreadKey}
-                settledThreadKeys={settledThreadKeys}
-                projectByKey={projectByKey}
-                projectIconFallbacksByKey={projectIconFallbacksByKey}
-                projectDisplayNameByKey={projectDisplayNameByKey}
-                environmentLabelById={environmentLabelById}
-                environmentMachineById={environmentMachineById}
-                providerEntriesByEnvironment={providerEntriesByEnvironment}
-                matchByKey={threadSearchMatchByKey}
-                searchQuery={threadSearchQuery}
-                searchMatchQuery={threadSearch.query}
-                onHighlight={highlightHoveredSearchResult}
-                onSelect={selectThreadSearchResult}
-                onContextMenu={handleSearchResultContextMenu}
-                onFileDropThreads={handleFileDrop}
-              />
-            </DndContext>
-          ) : isSearchingThreads || emptyInbox ? (
+          {isSearchingThreads ? (
+            threadSearchResults.length > 0 ? (
+              <DndContext
+                sensors={dndSensors}
+                autoScroll={false}
+                onDragStart={(event) => {
+                  contextDragKeyRef.current = String(event.active.id);
+                }}
+              >
+                <SidebarThreadSearchResults
+                  listRef={searchResultsListRef}
+                  results={threadSearchResults}
+                  resultKeys={searchResultKeys}
+                  highlight={searchHighlight}
+                  lostHighlightKey={lostSearchHighlightKey}
+                  routeThreadKey={routeRowThreadKey}
+                  settledThreadKeys={settledThreadKeys}
+                  projectByKey={projectByKey}
+                  projectIconFallbacksByKey={projectIconFallbacksByKey}
+                  projectDisplayNameByKey={projectDisplayNameByKey}
+                  environmentLabelById={environmentLabelById}
+                  environmentMachineById={environmentMachineById}
+                  providerEntriesByEnvironment={providerEntriesByEnvironment}
+                  matchByKey={threadSearchMatchByKey}
+                  searchQuery={threadSearchQuery}
+                  searchMatchQuery={threadSearch.query}
+                  onHighlight={highlightHoveredSearchResult}
+                  onSelect={selectThreadSearchResult}
+                  onContextMenu={handleSearchResultContextMenu}
+                  onFileDropThreads={handleFileDrop}
+                />
+              </DndContext>
+            ) : (
+              <p
+                role="status"
+                className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
+              >
+                {threadSearch.isPending
+                  ? gt`Searching thread messages…`
+                  : threadSearch.failed
+                    ? gt`Couldn't search thread messages`
+                    : gt`No threads found`}
+              </p>
+            )
+          ) : null}
+          {showThreadList && inboxOnly && inboxCount === 0 ? (
             <p
               role="status"
               className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
             >
-              {emptyInbox ? (
-                <T>No threads need your attention.</T>
-              ) : threadSearch.isPending ? (
-                gt`Searching thread messages…`
-              ) : threadSearch.failed ? (
-                gt`Couldn't search thread messages`
-              ) : (
-                gt`No threads found`
-              )}
+              <T>No threads need your attention.</T>
             </p>
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}

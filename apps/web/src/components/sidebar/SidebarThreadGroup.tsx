@@ -147,7 +147,6 @@ function sidebarOutlines(
   loadedThreads: readonly Thread[],
 ) {
   const result = new Map<string, Outline>();
-  if (sections.length === 0) return result;
   const settledGroups = threadGroups(settledThreads);
   // A group's icon lives on its members; the first that has one shows in every section.
   const groupIcons = new Map<string, NonNullable<ThreadGroup["icon"]>>();

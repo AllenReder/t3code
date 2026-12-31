@@ -20,7 +20,7 @@ import {
   type SearchHighlight,
 } from "./SidebarSearchResults";
 
-interface SidebarThreadHeaderProps {
+export interface SidebarThreadHeaderProps {
   inbox: { active: boolean; count: number; onToggle: () => void };
   hasProjects: boolean;
   projectScope: ReactNode;
