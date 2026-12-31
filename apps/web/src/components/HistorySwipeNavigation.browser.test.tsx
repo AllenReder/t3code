@@ -34,6 +34,7 @@ describe("HistorySwipeNavigation", () => {
     ],
     ["scrolling at a scroller's left edge keeps the thread", "light", 0, -130, false],
     ["scrolling at a scroller's right edge keeps the thread", "light", 800, 130, false],
+    ["swiping through sidebar profiles keeps the thread", "profiles", 0, -130, false],
     ["scrolling over a preview panel keeps the thread", "preview-panel", 0, -130, false],
     ["scrolling over a desktop preview keeps the thread", "preview-viewport", 0, 130, false],
     ["scrolling over a streamed preview keeps the thread", "server-browser", 0, -130, false],
@@ -48,6 +49,7 @@ describe("HistorySwipeNavigation", () => {
     const root = scroller.startsWith("shadow") ? panel.attachShadow({ mode: "open" }) : panel;
     const viewport = root.appendChild(document.createElement("div"));
     const noOverflow = !scroller.startsWith("shadow") && scroller !== "light";
+    if (scroller === "profiles") panel.setAttribute("data-profile-swipe", "");
     if (scroller === "preview-panel") panel.setAttribute("data-preview-panel-mode", "inline");
     if (scroller === "preview-viewport") panel.setAttribute("data-preview-viewport", "tab");
     if (scroller === "server-browser") panel.setAttribute("data-server-browser-surface", "tab");

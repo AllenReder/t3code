@@ -7,6 +7,7 @@ import {
   buildSidebarProjectSnapshots,
   filterSidebarProjectScopeKeysByEnvironment,
   resolveSidebarProjectScope,
+  resolveSidebarNewThreadTarget,
 } from "./sidebarProjectGrouping";
 import type { Project } from "./types";
 
@@ -115,9 +116,115 @@ describe("environment grouping", () => {
     const scope = resolveSidebarProjectScope({
       groups: buildSidebarProjectSnapshots({ ...input, excludedEnvironmentIds: remoteOnly }),
       keys: restored,
+      profiles: [],
     });
     expect(scope.projectScopeKeys).toEqual(keys);
     expect(scope.scopedProjectKeys).toEqual(new Set(["env-remote:project-1"]));
+  });
+
+  it("uses the project picker for several projects, archived-only lists and filtered environments", () => {
+    const local = makeProject();
+    const archived = makeProject({
+      id: ProjectId.make("closed"),
+      workspaceRoot: "/closed",
+      archivedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const other = makeProject({ id: ProjectId.make("other"), workspaceRoot: "/other" });
+    const target = (projects: Project[], hasEnvironmentFilter = false) =>
+      resolveSidebarNewThreadTarget({
+        scope: resolveSidebarProjectScope({
+          groups: buildSidebarProjectSnapshots({
+            projects,
+            settings: defaultGroupingSettings,
+            primaryEnvironmentId,
+            resolveEnvironmentLabel: () => null,
+          }),
+          profiles: [],
+          keys: [],
+        }),
+        hasEnvironmentFilter,
+        boringSidebarEnabled: false,
+        viewed: null,
+      });
+    expect(target([local, other, archived])).toBe("picker");
+    expect(target([archived])).toBe("picker");
+    expect(target([local, archived])).toBe("current");
+    expect(target([])).toBe("current");
+    expect(target([], true)).toBe("picker");
+  });
+
+  it("starts in the one scoped project, preserving the viewed checkout only inside that scope", () => {
+    const groups = buildSidebarProjectSnapshots({
+      projects: [
+        makeProject({ repositoryIdentity }),
+        makeProject({ repositoryIdentity, environmentId: remoteEnvironmentId }),
+      ],
+      settings: defaultGroupingSettings,
+      primaryEnvironmentId,
+      resolveEnvironmentLabel: () => null,
+    });
+    const target = (viewed: { environmentId: EnvironmentId; projectId: ProjectId } | null) =>
+      resolveSidebarNewThreadTarget({
+        scope: resolveSidebarProjectScope({ groups, profiles: [], keys: [groups[0]!.projectKey] }),
+        hasEnvironmentFilter: false,
+        boringSidebarEnabled: false,
+        viewed,
+      });
+    const local = { environmentId: primaryEnvironmentId, projectId: ProjectId.make("project-1") };
+    const remote = { ...local, environmentId: remoteEnvironmentId };
+    expect(target({ ...local, projectId: ProjectId.make("different") })).toEqual(local);
+    expect(target(null)).toEqual(local);
+    expect(target(remote)).toEqual(remote);
+  });
+
+  it("keeps a profile on its chosen machine as a shared repository disappears and returns", () => {
+    const local = makeProject({ repositoryIdentity });
+    const remote = makeProject({ repositoryIdentity, environmentId: remoteEnvironmentId });
+    const profile = {
+      key: "profile/work",
+      name: "Work",
+      color: "blue" as const,
+      projectKeys: ["env-remote:project-1"],
+    };
+    const scope = (projects: Project[]) =>
+      resolveSidebarProjectScope({
+        profiles: [profile],
+        groups: buildSidebarProjectSnapshots({
+          projects,
+          settings: defaultGroupingSettings,
+          primaryEnvironmentId,
+          resolveEnvironmentLabel: () => null,
+        }),
+        keys: [profile.key],
+        canClearMissingScope: true,
+      });
+
+    const target = (projects: Project[]) =>
+      resolveSidebarNewThreadTarget({
+        scope: scope(projects),
+        hasEnvironmentFilter: true,
+        boringSidebarEnabled: true,
+        viewed: { environmentId: local.environmentId, projectId: local.id },
+      });
+    expect(scope([local]).scopedProjectKeys).toEqual(new Set());
+    expect(target([local])).toBe("picker");
+    expect(target([local, remote])).toEqual({
+      environmentId: remoteEnvironmentId,
+      projectId: remote.id,
+    });
+    const restored = scope([local, { ...remote, title: "Renamed" }]);
+    expect(restored.scopedProjectKeys).toEqual(new Set(profile.projectKeys));
+    expect(restored.projectGroups[0]?.environmentId).toBe(remoteEnvironmentId);
+    expect(restored.projectGroups[0]?.memberProjectRefs).toEqual([
+      { environmentId: remote.environmentId, projectId: remote.id },
+    ]);
+    const deleted = resolveSidebarProjectScope({
+      profiles: [],
+      groups: restored.pickable,
+      keys: [profile.key],
+    });
+    expect(deleted.scopedProjectKeys).toBeNull();
+    expect(deleted.editableKeys).toEqual([]);
   });
 
   it("dedupes stale project rows before logical grouping", () => {

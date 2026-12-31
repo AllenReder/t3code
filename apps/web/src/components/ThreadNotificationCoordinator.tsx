@@ -55,6 +55,8 @@ import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
+import { subscribeLocalStorageKey } from "../hooks/useLocalStorage";
+import { readSidebarProfiles, SIDEBAR_PROFILES_KEY } from "../sidebarProfiles";
 import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -596,6 +598,7 @@ export function startThreadNotifications(
     const scope = resolveSidebarProjectScope({
       groups,
       keys: useUiStateStore.getState().sidebarProjectScopeKeys,
+      profiles: readSidebarProfiles(),
       settings,
     });
     scopedProjectKeys = scope.scopedProjectKeys;
@@ -605,6 +608,7 @@ export function startThreadNotifications(
     if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) syncProjectScope();
   });
   const unsubscribeProjects = [
+    subscribeLocalStorageKey(SIDEBAR_PROFILES_KEY, syncProjectScope),
     registry.subscribe(environmentProjects.projectsAtom, syncProjectScope),
     registry.subscribe(primaryEnvironmentIdAtom, syncProjectScope),
   ];

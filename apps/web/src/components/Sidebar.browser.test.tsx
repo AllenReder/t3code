@@ -52,6 +52,7 @@ import { settleAndAdvance } from "../settleAndAdvance";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
+import { SIDEBAR_PROFILES_KEY } from "../sidebarProfiles";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
@@ -156,6 +157,73 @@ describe("sidebar header new thread", () => {
       expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
     }
   });
+});
+
+it("switches once per profile swipe and accepts the next swipe without pointer movement", async () => {
+  using stack = new DisposableStack();
+  const ui = useUiStateStore.getState();
+  stack.defer(() => useUiStateStore.setState(ui, true));
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
+  const profiles = ["Work", "Personal"].map((name) => ({
+    key: `profile/${name}`,
+    name,
+    color: "blue",
+    projectKeys: [],
+  }));
+  localStorage.setItem(SIDEBAR_PROFILES_KEY, JSON.stringify(profiles));
+  stack.defer(() => localStorage.removeItem(SIDEBAR_PROFILES_KEY));
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const target = screen.container.querySelector("[data-sidebar=content]")!;
+  let time = 0;
+  const swipe = (deltas: number[], momentum = false) =>
+    act(() => {
+      for (const deltaX of deltas) {
+        const event = new WheelEvent("wheel", {
+          deltaX,
+          clientX: 80,
+          clientY: 100,
+          bubbles: true,
+          cancelable: true,
+        });
+        Object.defineProperties(event, {
+          timeStamp: { value: time },
+          momentum: { value: momentum },
+        });
+        time += 12;
+        target.dispatchEvent(event);
+      }
+    });
+  const selected = () =>
+    screen
+      .getByRole("group", { name: "Sidebar profiles" })
+      .element()
+      .querySelector('[aria-pressed="true"]')
+      ?.getAttribute("aria-label");
+
+  await swipe([6, 13, 23, 32, 40, 36, 31, 26, 22, 18, 14, 11]);
+  expect(selected()).toBe("Work");
+  // The same stroke speeds up, then rebounds. Neither is a new gesture.
+  await swipe([14, 19, 23, 31, 39, 24, 20, 0]);
+  expect(selected()).toBe("Work");
+  await swipe([-4, -9, -16, -22, -28, -17, -12, -5, 0]);
+  expect(selected()).toBe("Work");
+
+  // The next contact cuts through inertia without a quiet gap, in either direction.
+  await swipe([-36, -32, -28, -25, -22, -20], true);
+  expect(selected()).toBe("Work");
+  await swipe([6, 13, 23, 32, 40, 26, 18, 8, 0]);
+  expect(selected()).toBe("Personal");
+  await swipe([36, 32, 28, 25, 22, 20], true);
+  expect(selected()).toBe("Personal");
+  await swipe([6, 13, 23, 32, 40, 26, 18, 8, 0]);
+  expect(selected()).toBe("All projects");
+  time += 90;
+  await swipe([...Array.from({ length: 20 }, () => -6), 0]);
+  expect(selected()).toBe("Personal");
 });
 
 it("keeps the inbox, threads and drafts in the selected environments", async () => {

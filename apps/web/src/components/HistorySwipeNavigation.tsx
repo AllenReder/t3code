@@ -11,7 +11,7 @@ const SWIPE_AXIS_LOCK_DISTANCE = 8;
 // it has moved far enough for its direction to be more than noise.
 const SWIPE_HORIZONTAL_DOMINANCE = 2;
 const SWIPE_DOMINANCE_DISTANCE = 30;
-const MOMENTUM_SAMPLE_SIZE = 5;
+export const MOMENTUM_SAMPLE_SIZE = 5;
 const WHEEL_NOTCH_DELTA = 120;
 
 type SwipeBounds = { left: number; top: number; width: number; height: number };
@@ -55,7 +55,7 @@ function readMainContentBounds(): SwipeBounds {
 // Electron cannot tell a wheel from a trackpad, but Chromium's legacy wheelDelta counts wheel
 // notches in multiples of 120, divided by page zoom and truncated (99 for one notch at 120%).
 // A trackpad's pixel deltas can land on a multiple too, but a whole swipe rarely stays on them.
-function isMouseWheelNotch(event: WheelEvent): boolean {
+export function isMouseWheelNotch(event: WheelEvent): boolean {
   const { wheelDeltaX = 0, wheelDeltaY = 0 } = event as WheelEvent & {
     wheelDeltaX?: number;
     wheelDeltaY?: number;
@@ -71,7 +71,7 @@ function isMouseWheelNotch(event: WheelEvent): boolean {
 }
 
 // `event.target` stops at a shadow host; the composed path also reaches scrollers inside it.
-function hasHorizontalScroller(path: readonly EventTarget[]): boolean {
+export function hasHorizontalScroller(path: readonly EventTarget[]): boolean {
   for (const element of path) {
     if (!(element instanceof Element) || element.scrollWidth <= element.clientWidth) continue;
     const { overflowX } = getComputedStyle(element);
@@ -81,7 +81,7 @@ function hasHorizontalScroller(path: readonly EventTarget[]): boolean {
   return false;
 }
 
-function isVerticalScroll(travelX: number, travelY: number): boolean {
+export function isVerticalScroll(travelX: number, travelY: number): boolean {
   return (
     travelX + travelY >= SWIPE_DOMINANCE_DISTANCE && travelX <= SWIPE_HORIZONTAL_DOMINANCE * travelY
   );
@@ -100,7 +100,7 @@ function lockSwipeAxis(
       (node) =>
         node instanceof Element &&
         node.matches(
-          '[role="dialog"], [role="alertdialog"], [data-preview-panel-mode], [data-preview-viewport], [data-server-browser-surface]',
+          '[role="dialog"], [role="alertdialog"], [data-preview-panel-mode], [data-preview-viewport], [data-server-browser-surface], [data-profile-swipe]',
         ),
     )
   ) {

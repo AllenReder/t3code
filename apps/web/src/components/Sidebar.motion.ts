@@ -22,6 +22,36 @@ function progress(animation: Animation) {
     : (animation.effect?.getComputedTiming().progress ?? 0);
 }
 
+export function cloneSidebarRow(node: HTMLElement, position: Omit<RowPosition, "section">) {
+  const clone = node.cloneNode(true) as HTMLElement;
+  const marked = clone.querySelectorAll(
+    "[id], [data-sidebar-row], [data-thread-item], [data-thread-selection-safe], [data-testid]",
+  );
+  for (const element of [clone, ...marked]) {
+    if (element.namespaceURI !== "http://www.w3.org/2000/svg") element.removeAttribute("id");
+    element.removeAttribute("data-sidebar-row");
+    element.removeAttribute("data-thread-item");
+    element.removeAttribute("data-thread-selection-safe");
+    element.removeAttribute("data-testid");
+  }
+  clone.setAttribute("aria-hidden", "true");
+  clone.inert = true;
+  Object.assign(clone.style, {
+    position: "absolute",
+    top: `${position.top}px`,
+    left: `${position.left}px`,
+    width: `${position.width}px`,
+    height: `${position.height}px`,
+    margin: "0",
+    boxSizing: "border-box",
+    contentVisibility: "visible",
+    transform: "none",
+    transition: "none",
+    pointerEvents: "none",
+  });
+  return clone;
+}
+
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
   let positions: Map<HTMLElement, RowPosition> | null = null;
@@ -76,33 +106,9 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
   };
   const fadeOut = (node: HTMLElement, position: RowPosition, travel: number, shift: number) => {
     if (position.height === 0) return;
-    const clone = node.cloneNode(true) as HTMLElement;
-    for (const element of [clone, ...clone.querySelectorAll("*")]) {
-      for (const attribute of Array.from(element.attributes)) {
-        if (
-          (attribute.name === "id" && element.namespaceURI !== "http://www.w3.org/2000/svg") ||
-          attribute.name === "data-thread-item" ||
-          attribute.name === "data-thread-selection-safe" ||
-          attribute.name === "data-testid"
-        ) {
-          element.removeAttribute(attribute.name);
-        }
-      }
-    }
-    clone.setAttribute("aria-hidden", "true");
-    clone.inert = true;
-    Object.assign(clone.style, {
-      position: "absolute",
-      top: `${position.top + remainingOffset(node) + shift}px`,
-      left: `${position.left}px`,
-      width: `${position.width}px`,
-      height: `${position.height}px`,
-      margin: "0",
-      boxSizing: "border-box",
-      contentVisibility: "visible",
-      transform: "none",
-      transition: "none",
-      pointerEvents: "none",
+    const clone = cloneSidebarRow(node, {
+      ...position,
+      top: position.top + remainingOffset(node) + shift,
     });
     parent.append(clone);
     const entry = entering.get(node);

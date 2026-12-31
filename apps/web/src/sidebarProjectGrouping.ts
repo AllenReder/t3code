@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { scopeProjectRef, scopedProjectKey } from "@t3tools/client-runtime/environment";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { SidebarProjectGroupingMode } from "@t3tools/contracts/settings";
 import {
@@ -14,6 +15,7 @@ import { selectProjectWithProvider } from "@t3tools/client-runtime/state/new-thr
 import { msg, mSource, type Msg } from "gt-react";
 
 import type { MessageResolver } from "./i18n/messages";
+import { SIDEBAR_PROFILE_PREFIX, type SidebarProfile } from "./sidebarProfiles";
 import type { Project } from "./types";
 
 export const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string | Msg> = {
@@ -112,17 +114,6 @@ export function resolveSidebarProjectScopeKey(input: {
   return group?.projectKey ?? (input.canClearMissingScope ? null : input.key);
 }
 
-export function resolveSidebarProjectScopeKeys(input: {
-  readonly groups: ReadonlyArray<SidebarProjectSnapshot>;
-  readonly keys: ReadonlyArray<string>;
-  readonly settings?: ProjectGroupingSettings;
-  readonly canClearMissingScope?: boolean;
-}): string[] {
-  return [
-    ...new Set(input.keys.flatMap((key) => resolveSidebarProjectScopeKey({ ...input, key }) ?? [])),
-  ];
-}
-
 export function filterSidebarProjectScopeKeysByEnvironment(input: {
   readonly groups: readonly SidebarProjectSnapshot[];
   readonly environmentIds: readonly EnvironmentId[];
@@ -144,27 +135,120 @@ export function filterSidebarProjectScopeKeysByEnvironment(input: {
   );
 }
 
-export function resolveSidebarProjectScope(
-  input: Parameters<typeof resolveSidebarProjectScopeKeys>[0],
-) {
-  const projectScopeKeys = resolveSidebarProjectScopeKeys(input).filter(
-    (key) => !input.groups.some((group) => group.projectKey === key && group.archived),
+export function profileProjectKey(project: Pick<Project, "environmentId" | "id">) {
+  return scopedProjectKey(scopeProjectRef(project.environmentId, project.id));
+}
+
+export function pickableProjectMembers(group: SidebarProjectSnapshot) {
+  return group.memberProjects.filter(isPickableProjectMember);
+}
+
+// A logical repository can include multiple checkouts with the same title, even
+// on one machine. Only the selected members may be searched or receive new threads.
+function profileGroups(groups: readonly SidebarProjectSnapshot[], profile: SidebarProfile) {
+  const selected = new Set(profile.projectKeys);
+  const matches: SidebarProjectSnapshot[] = [];
+  for (const group of groups) {
+    const members = group.memberProjects.filter(
+      (member) => isPickableProjectMember(member) && selected.has(profileProjectKey(member)),
+    );
+    if (members.length === 0) continue;
+    if (
+      members.length === group.memberProjectRefs.length &&
+      members.length === group.memberProjects.length
+    ) {
+      matches.push(group);
+      continue;
+    }
+    const representative =
+      members.find(
+        (member) => member.id === group.id && member.environmentId === group.environmentId,
+      ) ?? selectGroupDefaultProject(members)!;
+    matches.push({
+      ...group,
+      ...representative,
+      memberProjects: members,
+      memberProjectRefs: members.map((member) => scopeProjectRef(member.environmentId, member.id)),
+      groupedProjectCount: members.length,
+    });
+  }
+  return matches;
+}
+
+export function resolveSidebarProjectScope(input: {
+  readonly groups: readonly SidebarProjectSnapshot[];
+  readonly keys: readonly string[];
+  readonly profiles: readonly SidebarProfile[];
+  readonly settings?: ProjectGroupingSettings;
+  readonly canClearMissingScope?: boolean;
+}) {
+  const key = input.keys.length === 1 ? input.keys[0] : undefined;
+  const isProfile = key?.startsWith(SIDEBAR_PROFILE_PREFIX);
+  const profile = isProfile ? (input.profiles.find((item) => item.key === key) ?? null) : null;
+  // Another tab can delete the profile. Never carry its key into a manual filter.
+  const manualKeys = isProfile ? [] : input.keys;
+  const pickable = pickableProjectGroups(input.groups);
+  let projectGroups: SidebarProjectSnapshot[];
+  let projectScopeKeys: string[];
+  if (profile) {
+    projectGroups = profileGroups(pickable, profile);
+    projectScopeKeys = projectGroups.map((group) => group.projectKey);
+  } else {
+    // Manual filters may include keys whose environment has not loaded yet.
+    const keys = new Set(
+      manualKeys.flatMap((key) => resolveSidebarProjectScopeKey({ ...input, key }) ?? []),
+    );
+    for (const group of input.groups) {
+      if (group.archived) keys.delete(group.projectKey);
+    }
+    projectScopeKeys = [...keys];
+    projectGroups = keys.size ? pickable.filter((group) => keys.has(group.projectKey)) : [];
+  }
+  // An empty named selection stays empty. A missing manual filter falls back to all.
+  const projectRefs =
+    profile || projectGroups.length
+      ? projectGroups.flatMap((group) => group.memberProjectRefs)
+      : null;
+  return {
+    profile,
+    pickable,
+    hasProjects: input.groups.length > 0,
+    projectGroups,
+    projectScopeKeys,
+    projectRefs,
+    scopedProjectKeys: projectRefs && new Set(projectRefs.map(scopedProjectKey)),
+    // Opening a hidden thread or editing the project menu leaves the saved selection intact.
+    editableKeys: profile ? projectScopeKeys : manualKeys,
+  };
+}
+
+export type SidebarProjectScope = ReturnType<typeof resolveSidebarProjectScope>;
+
+export function resolveSidebarNewThreadTarget(input: {
+  readonly scope: SidebarProjectScope;
+  readonly hasEnvironmentFilter: boolean;
+  readonly boringSidebarEnabled: boolean;
+  readonly viewed: ScopedProjectRef | null | undefined;
+}): "current" | "picker" | ScopedProjectRef {
+  const { scope, hasEnvironmentFilter, boringSidebarEnabled, viewed } = input;
+  const { pickable, profile, projectGroups } = scope;
+  let groups = projectGroups;
+  if (!profile) {
+    if (hasEnvironmentFilter && pickable.length === 1) groups = pickable;
+    else if (boringSidebarEnabled) groups = [];
+  }
+  if (groups.length !== 1) {
+    return !profile && !hasEnvironmentFilter && (pickable.length === 1 || !scope.hasProjects)
+      ? "current"
+      : "picker";
+  }
+  // A single project can span machines. Keep the viewed checkout only if it belongs to this scope.
+  const group = groups[0]!;
+  return (
+    group.memberProjectRefs.find(
+      (ref) => ref.environmentId === viewed?.environmentId && ref.projectId === viewed.projectId,
+    ) ?? scopeProjectRef(group.environmentId, group.id)
   );
-  const projectGroups =
-    projectScopeKeys.length === 0
-      ? []
-      : pickableProjectGroups(input.groups).filter((group) =>
-          projectScopeKeys.includes(group.projectKey),
-        );
-  const scopedProjectKeys =
-    projectGroups.length === 0
-      ? null
-      : new Set(
-          projectGroups.flatMap((group) =>
-            group.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
-          ),
-        );
-  return { projectScopeKeys, projectGroups, scopedProjectKeys };
 }
 
 // Browser history, thread menus and pull-request actions can all ask for the same
@@ -298,7 +382,7 @@ export function buildSidebarProjectPickerEntries(input: {
 }) {
   const preferredProjectRef = input.preferredProjectRef;
   const entries = input.groups.flatMap((group): SidebarProjectPickerEntry[] => {
-    const members = group.memberProjects.filter(isPickableProjectMember);
+    const members = pickableProjectMembers(group);
     const isPreferred = preferredProjectRef
       ? group.memberProjectRefs.some(
           (projectRef) =>

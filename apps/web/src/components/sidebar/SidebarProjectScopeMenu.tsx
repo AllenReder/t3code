@@ -18,7 +18,7 @@ import {
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { shortcutLabelForCommand } from "~/keybindings";
-import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
+import type { SidebarProjectScope, SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
 import { ProjectRowActions } from "../ProjectComboboxRow";
@@ -69,9 +69,7 @@ export interface SidebarProjectScopeMenuProps {
   readonly environments: readonly { environmentId: EnvironmentId; label: string }[];
   readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly onChangeEnvironmentFilter: (next: ReadonlySet<EnvironmentId>) => void;
-  readonly scopeGroups: readonly SidebarProjectSnapshot[];
-  readonly scopedProjectGroups: readonly SidebarProjectSnapshot[];
-  readonly projectScopeKeys: readonly string[];
+  readonly scope: SidebarProjectScope;
   readonly showProjectEnvironments: boolean;
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
@@ -91,9 +89,7 @@ export function SidebarProjectScopeMenu({
   environments,
   excludedEnvironmentIds,
   onChangeEnvironmentFilter,
-  scopeGroups,
-  scopedProjectGroups,
-  projectScopeKeys,
+  scope,
   showProjectEnvironments,
   primaryEnvironmentId,
   environmentMachineById,
@@ -104,6 +100,12 @@ export function SidebarProjectScopeMenu({
   onOpenAddProject,
 }: SidebarProjectScopeMenuProps) {
   const gt = useGT();
+  const {
+    pickable: scopeGroups,
+    projectGroups: scopedProjectGroups,
+    projectScopeKeys,
+    profile,
+  } = scope;
   const selected = environments.filter(
     (environment) => !excludedEnvironmentIds.has(environment.environmentId),
   );
@@ -158,7 +160,7 @@ export function SidebarProjectScopeMenu({
     : EMPTY_STRING_SET;
 
   const selectedKey =
-    projectScopeKeys.length > 1
+    profile || projectScopeKeys.length > 1
       ? null
       : (orderedKeys.find((key) => key === (projectScopeKeys[0] ?? ALL_PROJECTS_SCOPE_VALUE)) ??
         ALL_PROJECTS_SCOPE_VALUE);
@@ -218,6 +220,7 @@ export function SidebarProjectScopeMenu({
 
   const listExtraData = {
     projectScopeKeys,
+    profile,
     showProjectEnvironments,
     primaryEnvironmentId,
     environmentMachineById,
@@ -404,7 +407,7 @@ export function SidebarProjectScopeMenu({
             const project = projectGroupByScopeKey.get(key) ?? null;
             const isSelected = project
               ? projectScopeKeySet.has(key)
-              : projectScopeKeys.length === 0;
+              : scope.scopedProjectKeys === null;
             return (
               <ComboboxItem
                 key={key}
