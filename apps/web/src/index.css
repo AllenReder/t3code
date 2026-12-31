@@ -1189,6 +1189,31 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     padding-inline: 0;
   }
 
+  /* A sent bubble starts as wide as the composer. ::before carries its leading corners in and
+     ::after fills the gap behind them, so useMessageSendTransition never stretches a corner. */
+  [data-message-sending] {
+    isolation: isolate;
+
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      z-index: -1;
+      background-color: inherit;
+    }
+
+    &::before {
+      inset-inline: 0;
+      border-radius: inherit;
+    }
+
+    &::after {
+      inset-inline-start: var(--radius-2xl);
+      width: 1px;
+    }
+  }
+
   .settings-slider {
     --settings-slider-progress: 0%;
     --settings-slider-fill-offset: 0.5rem;

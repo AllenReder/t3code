@@ -183,6 +183,7 @@ import {
 } from "./timelineViewport";
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
+import type { SentMessage } from "./useMessageSendTransition";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
@@ -375,6 +376,7 @@ interface MessagesTimelineProps {
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
+  sentMessage?: SentMessage | null;
   contentInsetEndAdjustment: number;
   onIsAtEndChange: (isAtEnd: boolean, returned?: boolean) => void;
   /** Disable while reading history to prevent LegendList re-pinning near the bottom. */
@@ -498,6 +500,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   anchorMessageId,
   onAnchorReady,
   onAnchorSizeChanged,
+  sentMessage,
   contentInsetEndAdjustment: composerInsetEnd,
   onIsAtEndChange,
   liveFollowEnabled,
@@ -1854,6 +1857,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
       <div
+        ref={
+          item.kind === "message" && item.message.id === sentMessage?.messageId
+            ? sentMessage.rowRef
+            : undefined
+        }
         className="messages-timeline-row-frame"
         onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
         onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
