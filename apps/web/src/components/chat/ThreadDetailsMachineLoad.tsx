@@ -199,7 +199,6 @@ export function ThreadDetailsMachineLoad({
           label={gt({ context: "machine load row label" })`CPU`}
           fill={snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization)}
           tone={cpuTone}
-          muted
           value={
             snapshot.cpuUtilization === null
               ? gt`Unavailable`
@@ -225,7 +224,6 @@ export function ThreadDetailsMachineLoad({
             snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
           }
           tone={toneOf(pressure?.memory)}
-          muted
           value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
           tooltip={
             <span className="text-foreground">
@@ -240,7 +238,6 @@ export function ThreadDetailsMachineLoad({
             label={gt({ context: "machine load row label" })`Disk`}
             fill={storage.primary.usedPercent}
             tone={toneOf(pressure?.disk)}
-            muted
             value={`${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`}
             ariaValue={gt`${{ used: formatBytes(storage.primary.usedBytes) }} of ${{ total: formatBytes(storage.primary.totalBytes) }} used, ${{ free: formatBytes(storage.primary.freeBytes) }} free`}
             tooltip={

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthFilesystemReadScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
@@ -27,8 +27,7 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { filesystemEnvironment } from "../../state/filesystem";
-import { useEnvironmentQueryData } from "../../state/query";
+import { useContextMeter } from "../../state/contextMeter";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
@@ -44,7 +43,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
-import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
@@ -73,12 +71,11 @@ export interface ThreadDetailsUsageInput {
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly model: string | null;
   readonly sources: UsageLimitSourceSnapshots;
-  readonly contextWindow: ContextWindowSnapshot | null;
 }
 
 export type UsageTone = "error" | "warning" | null;
 
-function limitTone(left: number, ahead: boolean): UsageTone {
+function limitTone(left: number, ahead = false): UsageTone {
   if (left <= 10) return "error";
   if (left <= 20 || ahead) return "warning";
   return null;
@@ -94,7 +91,7 @@ export function ThreadDetailsUsage({
   model,
   sources,
   cwd,
-}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+}: ThreadDetailsUsageInput & {
   readonly environmentId: EnvironmentId;
   readonly cwd: string | null;
 }) {
@@ -385,59 +382,31 @@ function UsageFill({
   );
 }
 
-/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
 export function ThreadDetailsContext({
+  environmentId,
+  providerInstanceId,
   usage,
-  codex,
 }: {
+  readonly environmentId: EnvironmentId;
+  readonly providerInstanceId: ProviderInstanceId | null;
   readonly usage: ContextWindowSnapshot;
-  readonly codex?: { readonly environmentId: EnvironmentId; readonly home: string } | null;
 }) {
-  const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
-  const used =
-    maxTokens !== null && usage.usedPercentage !== null
-      ? Math.round(Math.max(0, Math.min(100, usage.usedPercentage)))
-      : null;
-  const needsConfig =
-    codex &&
-    used !== null &&
-    usage.autoCompactThreshold == null &&
-    usage.compactsAutomatically !== false;
-  const canRead = useEnvironmentScope(
-    needsConfig ? codex.environmentId : null,
-    AuthFilesystemReadScope,
+  const { maxTokens, used, threshold, tick, pressure } = useContextMeter(
+    environmentId,
+    providerInstanceId,
+    usage,
   );
-  const configured = useEnvironmentQueryData(
-    needsConfig && canRead
-      ? filesystemEnvironment.codexAutoCompactThreshold({
-          environmentId: codex.environmentId,
-          input: codex.home,
-        })
-      : null,
-  );
-  const threshold =
-    usage.autoCompactThreshold ??
-    (configured !== null && maxTokens !== null && configured < maxTokens ? configured : null);
+  const tone = pressure === null ? null : limitTone(100 - pressure);
   const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
-  // Draw the full window, but warn as the earlier compaction point approaches.
-  const compactAt =
-    maxTokens !== null && threshold !== null && threshold > 0 && threshold < maxTokens
-      ? threshold
-      : null;
-  const tick = compactAt !== null && maxTokens !== null ? (compactAt / maxTokens) * 100 : null;
-  const pressure = compactAt !== null ? (usage.usedTokens / compactAt) * 100 : used;
-  const tone = pressure === null ? null : limitTone(100 - pressure, false);
   const gt = useGT();
-  const m = useMessages();
   const locale = useFormattingLocale();
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
+  const windowTokens = maxTokens === null ? null : formatContextWindowTokens(maxTokens, locale);
   const title =
     used !== null ? gt`Context: ${{ used }}% used` : gt`Context: ${{ usedTokens }} tokens used`;
   // NVDA splits browse mode lines at 100 characters, so the spoken details stay shorter than the tooltip.
   const description = [
-    maxTokens !== null
-      ? gt`${{ used: usedTokens }} of ${{ max: formatContextWindowTokens(maxTokens, locale) }} tokens`
-      : null,
+    windowTokens !== null ? gt`${{ used: usedTokens }} of ${{ max: windowTokens }} tokens` : null,
     inputTokens !== null
       ? gt`Input: ${{ tokens: formatContextWindowTokens(inputTokens, locale) }}`
       : null,
@@ -449,7 +418,7 @@ export function ThreadDetailsContext({
     outputTokens !== null
       ? gt`Output: ${{ tokens: formatContextWindowTokens(outputTokens, locale) }}`
       : null,
-    threshold !== null && threshold > 0
+    threshold !== null
       ? gt({
           context: "token count at which the context is compacted automatically",
         })`Compacts at ${{ tokens: formatContextWindowTokens(threshold, locale) }}`
@@ -477,9 +446,7 @@ export function ThreadDetailsContext({
             <span className="truncate">{gt({ context: "context window row label" })`Context`}</span>
             <span className="inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
               <span dir="ltr">
-                {maxTokens !== null
-                  ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, locale)}`
-                  : usedTokens}
+                {windowTokens !== null ? `${usedTokens} / ${windowTokens}` : usedTokens}
               </span>
               {used !== null ? (
                 <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
@@ -508,9 +475,9 @@ export function ThreadDetailsContext({
                   {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
                 </span>
               ) : null}
-              {threshold !== null && threshold > 0 ? (
+              {threshold !== null ? (
                 <span className="text-muted-foreground">
-                  {formatContextWindowCompactionMessage(threshold, m, locale)}
+                  {gt`Compacts automatically at about ${{ tokens: threshold.toLocaleString(locale) }} tokens.`}
                 </span>
               ) : null}
             </div>
@@ -679,7 +646,6 @@ export function UsageRow({
   ariaValue = value,
   description = [],
   tooltip,
-  muted = false,
   opensUsage = false,
 }: {
   readonly label: string;
@@ -691,7 +657,6 @@ export function UsageRow({
   /** Tooltip details a screen reader reads after the value, as part of the row's name. */
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
-  readonly muted?: boolean;
   readonly opensUsage?: boolean;
 }) {
   const gt = useGT();
@@ -731,9 +696,7 @@ export function UsageRow({
                     ? "bg-error"
                     : tone === "warning"
                       ? "bg-warning"
-                      : muted
-                        ? "bg-muted-foreground"
-                        : "bg-foreground/80",
+                      : "bg-muted-foreground",
                 )}
                 style={{ width: `max(${fill}%, 6px)` }}
               />
@@ -745,13 +708,11 @@ export function UsageRow({
             // Text-only rows span the bar column so they never widen the shared value column.
             "text-end font-medium whitespace-nowrap tabular-nums",
             fill === null && "col-span-2",
-            tone === "error"
-              ? "text-error-foreground"
-              : tone === "warning"
-                ? "text-warning-foreground"
-                : fill === null
-                  ? "text-muted-foreground"
-                  : "text-foreground/80",
+            tone
+              ? limitValueColor(tone)
+              : fill === null
+                ? "text-muted-foreground"
+                : "text-foreground/80",
           )}
         >
           {value}

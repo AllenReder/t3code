@@ -126,7 +126,10 @@ vi.mock(import("~/state/server"), async (importOriginal) => {
     ...actual,
     serverEnvironment: {
       ...actual.serverEnvironment,
-      configValueAtom: (() => state.configAtom) as never,
+      configValueAtom: ((id) =>
+        id === null
+          ? actual.serverEnvironment.configValueAtom(null)
+          : state.configAtom) as typeof actual.serverEnvironment.configValueAtom,
     },
   };
 });
@@ -401,7 +404,8 @@ function Panel({
           onAddProjectScript={scriptResult}
           onUpdateProjectScript={scriptResult}
           onDeleteProjectScript={scriptResult}
-          usage={{} as never}
+          usage={{ providerInstanceId: null, model: null, sources: [] }}
+          context={null}
           taskList={null}
         />
       </ChatCanvasContext>
@@ -559,6 +563,8 @@ it("lists a linked issue when the project root is not a repository", async () =>
 it("gives screen readers the context row's details in its name, on an element with a role", async () => {
   await using _screen = await render(
     <ThreadDetailsContext
+      environmentId={threadRef.environmentId}
+      providerInstanceId={null}
       usage={{
         usedTokens: 91_325,
         maxTokens: 1_000_000,
@@ -578,4 +584,8 @@ it("gives screen readers the context row's details in its name, on an element wi
   // NVDA browse mode ignores the name of an element without a role.
   await expect.element(row).toHaveAttribute("role");
   await expect.element(row).toHaveAccessibleName(/cached.*output.*compact/i);
+  await row.hover();
+  await expect
+    .element(page.getByText("Compacts automatically at about 967,000 tokens."))
+    .toBeVisible();
 });

@@ -441,7 +441,6 @@ import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
-  codexConfigHome,
   deriveLatestContextWindowSnapshot,
   hasDismissedResumeCompaction,
   keptProviderTurns,
@@ -4889,20 +4888,21 @@ export default function ChatView(props: ChatViewProps) {
                   onAddProjectScript={saveProjectScriptStable}
                   onUpdateProjectScript={updateProjectScriptStable}
                   onDeleteProjectScript={deleteProjectScriptStable}
-                  codexHome={codexConfigHome(
-                    activeProviderThread
-                      ? providerStatuses.find(
-                          (provider) =>
-                            provider.instanceId === activeProviderThread.providerInstanceId,
-                        )
-                      : conversationProviderStatus,
-                    serverConfig?.settings,
-                  )}
+                  context={
+                    activeContextWindow
+                      ? {
+                          providerInstanceId:
+                            activeProviderThread?.providerInstanceId ??
+                            conversationProviderStatus?.instanceId ??
+                            null,
+                          usage: activeContextWindow,
+                        }
+                      : null
+                  }
                   usage={{
                     providerInstanceId: activeProviderInstanceId,
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
-                    contextWindow: activeContextWindow,
                   }}
                   taskList={detailsTaskList}
                 />
