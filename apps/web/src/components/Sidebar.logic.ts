@@ -4,10 +4,15 @@ import {
   resolveThreadWorkingStartedAt,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import { type ThreadListSection } from "@t3tools/client-runtime/state/thread-list";
+import type {
+  ThreadListPartition,
+  ThreadListSection,
+} from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
+  resolveThreadListRowStatus,
   resolveThreadListStatus,
+  resolveThreadRequest,
   type ThreadListStatusInput,
   waitsOnlyOnUserAction,
 } from "@t3tools/client-runtime/state/thread-status";
@@ -47,7 +52,7 @@ import { THREAD_STATUS_TEXT } from "@t3tools/client-runtime/state/thread-activit
 import { observeIntersection } from "../lib/observeIntersection";
 import { deadlineAfter, deadlineStore, type ClockStore } from "@t3tools/client-runtime/clock";
 import { useDeadlinePassed } from "../hooks/useDeadline";
-import { legacyProjectCwdPreferenceKey } from "../uiStateStore";
+import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { isElectron } from "../env";
 import { shouldShowThreadJumpHintsForModifiers } from "../keybindings";
 import { isTerminalFocused, subscribeToTerminalFocusChanges } from "../lib/terminalFocus";
@@ -1012,6 +1017,53 @@ export function resolveThreadLastVisitedAt(
   // servers.
   if (serverLastVisitedAt === undefined) return localLastVisitedAt;
   return serverLastVisitedAt ?? undefined;
+}
+
+// Only servers without visit tracking need this device's visit history.
+export function useSidebarLocalVisits(threads: readonly SidebarThreadSummary[]) {
+  const needsLocalVisits = threads.some((thread) => thread.lastVisitedAt === undefined);
+  return useUiStateStore((state) => (needsLocalVisits ? state.threadLastVisitedAtById : null));
+}
+
+export function sidebarThreadWithVisit(
+  thread: SidebarThreadSummary,
+  localVisits: Readonly<Record<string, string>> | null,
+) {
+  if (!localVisits) return thread;
+  const lastVisitedAt = resolveThreadLastVisitedAt(
+    thread.lastVisitedAt,
+    localVisits[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+  );
+  return lastVisitedAt === undefined || lastVisitedAt === thread.lastVisitedAt
+    ? thread
+    : { ...thread, lastVisitedAt };
+}
+
+export function sidebarInboxThreads(
+  sections: Pick<
+    ThreadListPartition<SidebarThreadSummary>,
+    "pinnedThreads" | "activeThreads" | "workingThreads"
+  >,
+  localVisits: Readonly<Record<string, string>> | null,
+) {
+  const inbox: SidebarThreadSummary[] = [];
+  // A completed thread can still be in Working during the shelf's exit grace.
+  for (const threads of [sections.pinnedThreads, sections.activeThreads, sections.workingThreads]) {
+    for (const thread of threads) {
+      const row = sidebarThreadWithVisit(thread, localVisits);
+      const status = resolveThreadListRowStatus(row);
+      const done = status === "ready" && hasUnseenCompletion(row);
+      if (
+        done ||
+        status === "failed" ||
+        status === "limited" ||
+        resolveThreadRequest(row) !== null
+      ) {
+        inbox.push(thread);
+      }
+    }
+  }
+  return inbox;
 }
 
 // Suppress trailing double-click navigation; keyboard and synthetic clicks use detail 0.

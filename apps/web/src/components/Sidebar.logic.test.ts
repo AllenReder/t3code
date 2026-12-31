@@ -19,6 +19,7 @@ import {
   getFallbackThreadIdAfterDelete,
   pinOrderKeyBetween,
   resolveSidebarSweepKeys,
+  sidebarInboxThreads,
   resolveThreadStatusPill,
   resolveSidebarDropTarget,
   sidebarMarkerId,
@@ -485,6 +486,10 @@ describe("unseen completion with background work", () => {
 
     expect(isUnread).toBe(true);
     expect(status).toBe(expected.status);
+    const duringShelfExit = { pinnedThreads: [], activeThreads: [], workingThreads: [thread] };
+    expect(sidebarInboxThreads(duringShelfExit, null)).toEqual(
+      expected.status === "ready" ? [thread] : [],
+    );
     expect(
       shouldRecedeThreadListRow({
         status,
@@ -497,6 +502,22 @@ describe("unseen completion with background work", () => {
     expect(isSidebarThreadWorking(thread)).toBe(expected.receded);
     expect(resolveThreadStatusPill({ thread })).toMatchObject({ label: expected.pill });
   });
+});
+
+it("uses the server visit for the inbox and only falls back to the same environment’s local visit", () => {
+  const run = makeLatestRun();
+  const local = makeThread({ latestRun: run, lastVisitedAt: run.completedAt });
+  const remote = makeThread({ environmentId: EnvironmentId.make("remote"), latestRun: run });
+  const request = makeThread({ id: ThreadId.make("input"), hasPendingUserInput: true });
+  const sections = { pinnedThreads: [request], activeThreads: [local, remote], workingThreads: [] };
+  const localKey = scopedThreadKey(scopeThreadRef(local.environmentId, local.id));
+  const remoteKey = scopedThreadKey(scopeThreadRef(remote.environmentId, remote.id));
+  const visits = { [localKey]: run.startedAt!, [remoteKey]: run.completedAt! };
+  expect(sidebarInboxThreads(sections, visits)).toEqual([request]);
+  expect(sidebarInboxThreads(sections, { ...visits, [remoteKey]: run.startedAt! })).toEqual([
+    request,
+    remote,
+  ]);
 });
 
 describe("Working shelf (beta)", () => {

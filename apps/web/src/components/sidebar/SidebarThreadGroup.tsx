@@ -24,7 +24,6 @@ import { useLayoutEffect, useState } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
-import { useUiStateStore } from "../../uiStateStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
@@ -50,7 +49,8 @@ import { ThreadGroupIcon } from "../ProjectFavicon";
 import { projectIconTintClassName } from "../../projectIconColors";
 import {
   animateSidebarLayoutChanges,
-  resolveThreadLastVisitedAt,
+  sidebarThreadWithVisit,
+  useSidebarLocalVisits,
   type SidebarSection,
 } from "../Sidebar.logic";
 import {
@@ -105,16 +105,12 @@ const UNREAD_DONE_RANK = 6;
 /** The status of the member whose row status is most urgent, or null when none has one. */
 function resolveHeadingStatus(
   members: readonly Thread[],
-  localLastVisitedAtById: Readonly<Record<string, string>>,
+  localVisits: Readonly<Record<string, string>> | null,
 ) {
   let best: { status: ThreadListStatus; unread: boolean; goal: boolean; rank: number } | null =
     null;
   for (const thread of members) {
-    const lastVisitedAt = resolveThreadLastVisitedAt(
-      thread.lastVisitedAt,
-      localLastVisitedAtById[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
-    );
-    const row = { ...thread, lastVisitedAt };
+    const row = sidebarThreadWithVisit(thread, localVisits);
     const status = resolveThreadListRowStatus(row);
     const unread = status === "ready" && hasUnseenCompletion(row);
     const rank =
@@ -151,6 +147,7 @@ function sidebarOutlines(
   loadedThreads: readonly Thread[],
 ) {
   const result = new Map<string, Outline>();
+  if (sections.length === 0) return result;
   const settledGroups = threadGroups(settledThreads);
   // A group's icon lives on its members; the first that has one shows in every section.
   const groupIcons = new Map<string, NonNullable<ThreadGroup["icon"]>>();
@@ -312,12 +309,8 @@ export function SidebarThreadGroup(props: {
     if (!snoozed) setPresets(resolveSnoozePresets(now, props.timestampFormat, environmentId, m));
   };
   const sharedWake = props.outline.sharedWakeAt;
-  const localLastVisitedAtById = useUiStateStore((state) =>
-    collapsed ? state.threadLastVisitedAtById : null,
-  );
-  const headingStatus = localLastVisitedAtById
-    ? resolveHeadingStatus(members, localLastVisitedAtById)
-    : null;
+  const localVisits = useSidebarLocalVisits(collapsed ? members : []);
+  const headingStatus = collapsed ? resolveHeadingStatus(members, localVisits) : null;
   const status = headingStatus
     ? resolveThreadStatusPresentation(gt, { ...headingStatus, woke: false })
     : null;
