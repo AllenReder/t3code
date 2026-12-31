@@ -79,6 +79,7 @@ export function ChatCanvas({
   const htmlPreviewWidthProbeRef = useRef<HTMLDivElement | null>(null);
   const detailsCardWidthProbeRef = useRef<HTMLDivElement | null>(null);
   const [timelineElement, registerTimeline] = useState<HTMLElement | null>(null);
+  const [timelineEnd, registerTimelineEnd] = useState<HTMLElement | null>(null);
   const measurements = useStore(store, (state) => selectCanvasMeasurements(state, rightPanelOpen));
   const detailsCardMeasurement = useStore(store, (state) => state.detailsCardMeasurement);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes canvas, find bar and timeline resizes and writes the measurements to the canvas store
@@ -209,7 +210,13 @@ export function ChatCanvas({
   // A floating preview over the lower half of the chat covers the timeline's last rows.
   const previewEndInset =
     !frame || frame.y + frame.height / 2 < height / 2 ? null : Math.ceil(height - frame.y);
-  const timelineContext = { previewEndInset, registerTimeline };
+  const timelineContext = {
+    previewEndInset,
+    registerTimeline,
+    timelineElement,
+    registerTimelineEnd,
+    timelineEnd,
+  };
   const htmlPreviewLane =
     layout.htmlPreview.width > layout.chat.width
       ? {

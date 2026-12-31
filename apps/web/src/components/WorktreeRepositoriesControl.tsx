@@ -21,7 +21,7 @@ import {
 import { textDirection } from "../textDirection";
 import { cn } from "../lib/utils";
 import { ComposerContextLabel } from "./ComposerContextLabel";
-import { ComposerControl } from "./chat/ComposerControl";
+import { ComposerContextControl } from "./chat/ComposerControl";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import {
   Menu,
@@ -97,13 +97,12 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
   const menu = (
     <Menu onOpenChange={(open) => (open ? refresh() : setFilter(""))}>
       <MenuTrigger
-        render={<ComposerControl size="xs" />}
+        render={<ComposerContextControl />}
         className={cn(
           "min-w-0 flex-initial justify-start",
           selection.needsChoice && "text-warning-foreground dark:text-warning-foreground",
         )}
         aria-label={gt`Repositories in the new worktree: ${{ selection: selection.label }}`}
-        data-composer-context-control
       >
         <FolderGitIcon className="size-3 shrink-0" aria-hidden />
         <ComposerContextLabel>{selection.label}</ComposerContextLabel>

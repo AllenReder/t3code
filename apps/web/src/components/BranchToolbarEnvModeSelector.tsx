@@ -1,4 +1,4 @@
-import { ComposerSelectControl } from "./chat/ComposerControl";
+import { ComposerContextSelect, ComposerContextStatus } from "./chat/ComposerControl";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { FolderGit2Icon, FolderGitIcon, FolderIcon } from "lucide-react";
 import { memo, type MouseEvent as ReactMouseEvent } from "react";
@@ -75,10 +75,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
 
   if (envLocked || forceNewWorktree) {
     const lockedRow = (
-      <span
-        className="inline-flex h-7 min-w-0 items-center gap-1.5 border border-transparent px-1.75 font-normal text-muted-foreground/70 text-sm sm:h-6 sm:text-xs"
-        data-composer-context-control
-      >
+      <ComposerContextStatus className="text-muted-foreground/70">
         {activeWorktreePath ? (
           <FolderGitIcon className="size-3" />
         ) : effectiveEnvMode === "worktree" ? (
@@ -93,7 +90,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
               : resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, m)}
           </bdi>
         </ComposerContextLabel>
-      </span>
+      </ComposerContextStatus>
     );
 
     return (
@@ -127,12 +124,10 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
     >
       <SharedTooltipTrigger
         render={
-          <ComposerSelectControl
-            size="xs"
+          <ComposerContextSelect
             className="min-w-0 shrink"
             aria-label={gt`Workspace`}
             data-composer-shortcut="composer.workspace"
-            data-composer-context-control
             onMouseDownCapture={stopContextMenuMouseDown}
           />
         }
