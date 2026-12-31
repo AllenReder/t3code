@@ -669,8 +669,10 @@ const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   other: 3,
 };
 
+const ANTIGRAVITY_FAMILY_ORDER = { gemini: 0, thirdParty: 1, other: 2 };
+
 function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "label">): {
-  readonly rank: number;
+  readonly family: keyof typeof ANTIGRAVITY_FAMILY_ORDER;
   readonly key: string;
 } {
   // Older servers separate the family with a dot. The primary family now omits its name.
@@ -687,7 +689,7 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
     label.startsWith("gemini ") ||
     labelGroup?.startsWith("gemini")
   ) {
-    return { rank: 0, key: idPrefix ?? "gemini" };
+    return { family: "gemini", key: idPrefix ?? "gemini" };
   }
   if (
     idPrefix === "3p" ||
@@ -696,9 +698,15 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
     labelGroup?.includes("claude") ||
     labelGroup?.includes("gpt")
   ) {
-    return { rank: 1, key: idPrefix ?? "3p" };
+    return { family: "thirdParty", key: idPrefix ?? "3p" };
   }
-  return { rank: 2, key };
+  return { family: "other", key };
+}
+
+export function isAntigravityThirdPartyWindow(
+  window: Pick<ServerProviderUsageWindow, "id" | "label">,
+) {
+  return antigravityWindowGroup(window).family === "thirdParty";
 }
 
 function compareUsageWindows(
@@ -710,7 +718,7 @@ function compareUsageWindows(
     const leftGroup = antigravityWindowGroup(left);
     const rightGroup = antigravityWindowGroup(right);
     return (
-      leftGroup.rank - rightGroup.rank ||
+      ANTIGRAVITY_FAMILY_ORDER[leftGroup.family] - ANTIGRAVITY_FAMILY_ORDER[rightGroup.family] ||
       leftGroup.key.localeCompare(rightGroup.key) ||
       WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind] ||
       left.id.localeCompare(right.id)
