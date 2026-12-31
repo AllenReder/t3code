@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -117,4 +118,36 @@ export function poolSources(window: Pick<LimitPoolWindow, "members">) {
   );
   const signedIn = window.members.some(({ account }) => account.environments.length > 0);
   return { hubs: [...new Set(hubs)], signedIn };
+}
+
+export function threadQuotaPeriod(
+  driver: ServerProvider["driver"] | undefined,
+  window: ServerProviderUsageWindow | LimitPoolWindow,
+): "5h" | "7d" | null {
+  if (window.kind !== "session" && window.kind !== "weekly") return null;
+  const session = window.kind === "session";
+  const minutes = session ? 5 * 60 : 7 * 24 * 60;
+  const period = session ? "5h" : "7d";
+  if (driver === "antigravity") {
+    if (window.id !== (session ? "gemini-5h" : "gemini-weekly")) return null;
+  } else if (driver === "claudeAgent") {
+    if (window.id !== (session ? "five_hour" : "seven_day")) return null;
+  } else if (driver !== "codex") {
+    return null;
+  }
+
+  // Codex's primary and secondary slots can have different durations across plans.
+  const matches = (duration: number | undefined) =>
+    duration === minutes || (duration === undefined && driver !== "codex");
+  if ("members" in window) {
+    const valid = window.members.every(({ account, window: member }) => {
+      // A spent weekly allowance suppresses the pooled session's pace clock.
+      const duration =
+        member.windowDurationMins ??
+        account.limits.windows.find(({ id }) => id === member.id)?.windowDurationMins;
+      return matches(duration);
+    });
+    return valid && window.members.length > 0 ? period : null;
+  }
+  return matches(window.windowDurationMins) ? period : null;
 }

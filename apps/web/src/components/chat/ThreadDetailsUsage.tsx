@@ -52,6 +52,7 @@ import {
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  threadQuotaPeriod,
 } from "./ThreadDetailsUsage.logic";
 
 const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
@@ -79,6 +80,10 @@ function limitTone(left: number, ahead = false): UsageTone {
   if (left <= 10) return "error";
   if (left <= 20 || ahead) return "warning";
   return null;
+}
+
+function isCodexPro(plan: string | undefined) {
+  return /^ChatGPT Pro\b/.test(plan ?? "");
 }
 
 function openUsageLimits() {
@@ -125,20 +130,26 @@ export function ThreadDetailsUsage({
   const groups = Object.entries(
     Arr.groupBy(rows, ({ driver, accountLabel }) => JSON.stringify([driver, accountLabel])),
   ).map(([key, group]) => {
+    const { driver, accountLabel } = group[0];
+    // HTTP quotas use the instance's icon but have their own window ids and no durations.
+    const nativeDriver = accountLabel === undefined ? driver : undefined;
     const limits = group.map(({ key, window }) => ({
       key,
       reading: limitReading(window, now, showUsed),
+      period: threadQuotaPeriod(nativeDriver, window),
     }));
-    // Only native Claude windows use seven_day to distinguish the general allowance.
-    const { driver, accountLabel } = group[0];
-    const weeklyLimits = limits.filter(
-      ({ reading }) =>
-        reading.window.kind === "weekly" &&
-        (accountLabel !== undefined ||
-          driver !== "claudeAgent" ||
-          reading.window.id === "seven_day"),
-    );
-    return { key, group, limits, weeklyLimits };
+    const general =
+      nativeDriver === "claudeAgent"
+        ? limits.filter(
+            ({ reading: { window } }) => window.kind !== "weekly" || window.id === "seven_day",
+          )
+        : limits;
+    // Keep the group's default state when only Antigravity's secondary buckets report.
+    const collapsedByDefault = general.some(({ reading }) => reading.window.kind === "weekly");
+    const overview =
+      nativeDriver === "antigravity" ? general.filter(({ period }) => period !== null) : general;
+    const weeklyLimits = overview.filter(({ reading }) => reading.window.kind === "weekly");
+    return { key, group, limits, overview, weeklyLimits, collapsedByDefault };
   });
   const [saved, setCollapsed] = useLocalStorage(
     `t3code:thread-details:collapsed-limits:${JSON.stringify([environmentId, providerInstanceId])}`,
@@ -186,20 +197,32 @@ export function ThreadDetailsUsage({
             opensUsage
           />
         ) : null}
-        {groups.map(({ key, group, limits, weeklyLimits }) => {
+        {groups.map(({ key, group, limits, overview, weeklyLimits, collapsedByDefault }) => {
           const { driver, accountLabel, window: first } = group[0];
           const pool = "members" in first ? first : null;
           const label =
             (driver === provider?.driver && !pool && provider?.displayName?.trim()) ||
             (driver ? (providerClients.get(driver)?.label ?? driver) : gt`Usage limits`);
           const count = pool?.columns.length ?? 1;
-          const [weekly] = weeklyLimits;
-          const summary = weekly ? [weekly] : limits.length > 3 ? limits.slice(0, 2) : limits;
-          const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
+          const weekly = weeklyLimits.find(({ period }) => period === "7d") ?? weeklyLimits[0];
+          const summary = weekly ? [weekly] : overview.length > 3 ? overview.slice(0, 2) : overview;
+          const overflow = (weekly ? weeklyLimits : overview).length - summary.length;
+          const isCollapsed = collapsed[key] ?? collapsedByDefault;
+          const fiveHour = overview.find(({ period }) => period === "5h")?.reading;
+          const sevenDay = weekly?.period === "7d" ? weekly.reading : undefined;
+          const headline =
+            !sevenDay && summary.length === 1 && (weekly || fiveHour) ? summary[0] : undefined;
+          const fullWeek =
+            driver === "codex" &&
+            !fiveHour &&
+            !!sevenDay &&
+            (sevenDay.pool
+              ? sevenDay.pool.members.every(({ account }) => isCodexPro(account.plan))
+              : isCodexPro(provider?.auth.label));
           return (
             <Collapsible
               key={key}
-              open={!(collapsed[key] ?? Boolean(weekly))}
+              open={!isCollapsed}
               onOpenChange={(open) =>
                 setCollapsed((current) => ({ ...collapsedGroups(current), [key]: !open }))
               }
@@ -215,9 +238,12 @@ export function ThreadDetailsUsage({
                 ) : null}
                 <span className="flex min-w-0 items-baseline gap-1.5">
                   <span className="truncate">{label}</span>
-                  {weekly ? (
-                    <span className="truncate text-xs font-normal text-muted-foreground group-aria-expanded/limits:hidden">
-                      {weekly.reading.window.label}
+                  {headline ? (
+                    <span
+                      aria-hidden={headline.period !== null}
+                      className="truncate text-xs font-normal text-muted-foreground group-aria-expanded/limits:hidden"
+                    >
+                      {headline.reading.window.label}
                     </span>
                   ) : null}
                   {accountLabel ? (
@@ -239,27 +265,41 @@ export function ThreadDetailsUsage({
                   ) : null}
                 </span>
                 <span className="ms-auto flex shrink-0 items-center gap-2">
-                  <span
-                    className={cn(
-                      "flex items-center text-xs tabular-nums group-aria-expanded/limits:hidden",
-                      weekly ? "gap-1.5" : "gap-3",
-                    )}
-                  >
-                    {summary.map(({ key, reading: { window, displayed, tone } }) => (
-                      <span key={key} className={limitValueColor(tone)}>
-                        {!weekly && <span className="sr-only">{window.label} </span>}
-                        {displayed}%
-                      </span>
-                    ))}
-                    {overflow > 0 ? (
-                      <span className="text-muted-foreground">+{overflow}</span>
-                    ) : null}
-                  </span>
-                  <span className="sr-only group-aria-expanded/limits:hidden">
-                    {showUsed
-                      ? gt({ context: "consumed usage" })`Used`
-                      : gt({ context: "remaining usage" })`Left`}
-                  </span>
+                  {isCollapsed && (fiveHour || sevenDay) ? (
+                    <QuotaRing
+                      fiveHour={fiveHour}
+                      sevenDay={sevenDay}
+                      fullWeek={fullWeek}
+                      family={driver === "antigravity" ? "Gemini" : undefined}
+                      showUsed={showUsed}
+                    />
+                  ) : (
+                    <span
+                      className={cn(
+                        "flex items-center text-xs tabular-nums group-aria-expanded/limits:hidden",
+                        weekly ? "gap-1.5" : "gap-3",
+                      )}
+                    >
+                      {summary.map(({ key, reading: { window, displayed, tone } }) => (
+                        <span key={key} className={limitValueColor(tone)}>
+                          {!weekly && <span className="sr-only">{window.label} </span>}
+                          {displayed}%
+                        </span>
+                      ))}
+                      {overflow > 0 ? (
+                        <span className="text-muted-foreground">+{overflow}</span>
+                      ) : null}
+                      {summary.length === 0 ? (
+                        <span className="text-muted-foreground">{gt`Unavailable`}</span>
+                      ) : (
+                        <span className="sr-only">
+                          {showUsed
+                            ? gt({ context: "consumed usage" })`Used`
+                            : gt({ context: "remaining usage" })`Left`}
+                        </span>
+                      )}
+                    </span>
+                  )}
                   <ChevronDownIcon
                     aria-hidden
                     className={cn(
@@ -522,6 +562,119 @@ function limitValueColor(tone: UsageTone) {
     : tone === "warning"
       ? "text-warning-foreground"
       : "text-foreground";
+}
+
+function QuotaRing({
+  fiveHour,
+  sevenDay,
+  fullWeek,
+  family,
+  showUsed,
+}: {
+  readonly fiveHour: ReturnType<typeof limitReading> | undefined;
+  readonly sevenDay: ReturnType<typeof limitReading> | undefined;
+  readonly fullWeek: boolean;
+  readonly family: string | undefined;
+  readonly showUsed: boolean;
+}) {
+  const gt = useGT();
+  const gap = 30; // Includes the round caps on both sides of the gap.
+  function arc(reading: ReturnType<typeof limitReading>, label: string, upper: boolean) {
+    const value = showUsed
+      ? gt`${{ label }}: ${{ used: reading.displayed }}% used`
+      : gt`${{ label }}: ${{ left: reading.displayed }}% left`;
+    return { reading, value, upper };
+  }
+  const arcs = [
+    fiveHour && arc(fiveHour, gt`${{ hours: 5 }}h`, true),
+    sevenDay && arc(sevenDay, gt`${{ days: 7 }}d`, false),
+  ].filter((item) => item !== undefined);
+  const ring = (
+    <svg
+      aria-hidden
+      viewBox="-10 -10 20 20"
+      className="size-4.5 overflow-visible"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    >
+      {arcs.map((item) => {
+        const { reading, upper } = item;
+        const sweep = fullWeek ? 360 : (upper ? 120 : 240) - gap;
+        const track = `${sweep} 360`;
+        const progress = reading.displayed > 0 ? `${(sweep * reading.displayed) / 100} 360` : null;
+        // Mirror the lower arc so both allowances recede from the right.
+        const rotation = fullWeek ? -90 : (upper ? -150 : -30) + gap / 2;
+        return (
+          <g key={reading.window.id} className="group/arc">
+            {/* Fixed hit areas keep the boundary still as the strokes move. */}
+            <TooltipTrigger
+              payload={item}
+              delay={0}
+              render={
+                <rect
+                  className="pointer-events-auto"
+                  fill="transparent"
+                  stroke="none"
+                  x="-14"
+                  width="28"
+                  y={fullWeek || upper ? -14 : -4}
+                  height={fullWeek ? 28 : upper ? 10 : 18}
+                />
+              }
+            />
+            <g
+              className={cn(
+                limitValueColor(reading.tone),
+                "origin-[0_0] transition-transform duration-150 ease-out group-hover/arc:scale-115 motion-reduce:transition-none",
+                !fullWeek &&
+                  (upper ? "group-hover/arc:-translate-y-px" : "group-hover/arc:translate-y-px"),
+              )}
+            >
+              <g transform={`scale(${upper ? 1 : -1} 1) rotate(${rotation})`}>
+                <circle
+                  r="8"
+                  pathLength="360"
+                  strokeDasharray={progress ?? track}
+                  strokeWidth={progress ? 4 : 1}
+                  className="opacity-0 blur-xs transition-opacity duration-150 ease-out group-hover/arc:opacity-40 motion-reduce:transition-none dark:group-hover/arc:opacity-80"
+                />
+                <circle
+                  r="8"
+                  pathLength="360"
+                  strokeDasharray={track}
+                  className="text-foreground/20"
+                />
+                {progress ? <circle r="8" pathLength="360" strokeDasharray={progress} /> : null}
+              </g>
+            </g>
+          </g>
+        );
+      })}
+    </svg>
+  );
+  return (
+    <>
+      <span className="sr-only">
+        {[family, ...arcs.map(({ value }) => value)].filter(Boolean).join(". ")}
+      </span>
+      <Tooltip<(typeof arcs)[number]>>
+        {({ payload }) => (
+          <>
+            {ring}
+            <TooltipPopup
+              side={payload?.upper || fullWeek ? "top" : "bottom"}
+              describesTrigger={false}
+            >
+              {family ? `${family} · ` : null}
+              {payload?.value}
+            </TooltipPopup>
+          </>
+        )}
+      </Tooltip>
+    </>
+  );
 }
 
 function LimitRow({
