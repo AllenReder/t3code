@@ -533,33 +533,31 @@ export function ComposerModelOptions({
 const FOOTER_SEGMENT =
   "flex h-6 cursor-pointer items-center justify-center gap-1 px-2 text-muted-foreground text-xs outline-none first:rounded-l-md last:rounded-r-md hover:text-foreground data-checked:bg-input/72 data-checked:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset forced-colors:data-checked:outline-2 forced-colors:data-checked:outline-solid forced-colors:data-checked:-outline-offset-2 forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-dashed forced-colors:focus-visible:-outline-offset-2 forced-colors:data-checked:focus-visible:outline-4 forced-colors:data-checked:focus-visible:outline-double forced-colors:data-checked:focus-visible:-outline-offset-4";
 
-function SpeedSegment(props: {
-  checked: boolean;
-  label: string;
-  speed: "fast" | "ultrafast" | null;
+function FooterToggle(props: {
+  pressed: boolean;
+  onToggle: (pressed: boolean) => void;
   description?: string | undefined;
-  onPick: () => void;
+  children: ReactNode;
 }) {
-  const { speed } = props;
-  const buttonProps = {
-    type: "button",
-    role: "radio",
-    "aria-checked": props.checked,
-    "data-checked": props.checked || undefined,
-    className: FOOTER_SEGMENT,
-    onClick: props.onPick,
-  } as const;
-  const content = (
-    <>
-      {speed ? <FastBolt ultra={speed === "ultrafast"} active={props.checked} /> : null}
-      {props.label}
-    </>
+  const button = (
+    <button
+      type="button"
+      aria-pressed={props.pressed}
+      data-checked={props.pressed || undefined}
+      className={FOOTER_SEGMENT}
+      onClick={() => props.onToggle(!props.pressed)}
+    >
+      {props.children}
+    </button>
   );
-  if (!props.description) return <button {...buttonProps}>{content}</button>;
   return (
-    <SharedTooltipTrigger render={<button {...buttonProps} />} label={props.description}>
-      {content}
-    </SharedTooltipTrigger>
+    <div className="flex rounded-lg bg-input/40 p-0.5">
+      {props.description ? (
+        <SharedTooltipTrigger render={button} label={props.description} />
+      ) : (
+        button
+      )}
+    </div>
   );
 }
 
@@ -571,56 +569,58 @@ function SpeedControl({
   speed: ProviderOptionDescriptor;
 }) {
   const gt = useGT();
+  if (speed.type === "boolean") {
+    const pressed = speed.currentValue === true;
+    return (
+      <FooterToggle pressed={pressed} onToggle={(next) => traits.changeBoolean(speed.id, next)}>
+        <FastBolt ultra={false} active={pressed} />
+        {gt({ context: "response speed" })`Fast`}
+      </FooterToggle>
+    );
+  }
+
+  const choices = selectableProviderOptionChoices(speed);
+  const selected = traits.selectValue(speed);
+  const fast = choices.find((choice) => serviceTierSpeed(choice) === "fast");
+  if (choices.length === 2 && fast && choices.some(({ id }) => id === "default")) {
+    const pressed = selected === fast.id;
+    return (
+      <FooterToggle
+        pressed={pressed}
+        description={fast.description}
+        onToggle={(next) => traits.changeSelect(speed, next ? fast.id : "default")}
+      >
+        <FastBolt ultra={false} active={pressed} />
+        {fast.label}
+      </FooterToggle>
+    );
+  }
+
   return (
     <div role="radiogroup" aria-label={speed.label} className="flex rounded-lg bg-input/40 p-0.5">
-      {speed.type === "select"
-        ? selectableProviderOptionChoices(speed).map((option) => (
-            <SpeedSegment
-              key={option.id}
-              checked={option.id === traits.selectValue(speed)}
-              speed={serviceTierSpeed(option)}
-              label={option.label}
-              description={option.description}
-              onPick={() => traits.changeSelect(speed, option.id)}
-            />
-          ))
-        : ([false, true] as const).map((value) => (
-            <SpeedSegment
-              key={String(value)}
-              checked={(speed.currentValue === true) === value}
-              speed={value ? "fast" : null}
-              label={
-                value
-                  ? gt({ context: "response speed" })`Fast`
-                  : gt({ context: "response speed" })`Standard`
-              }
-              onPick={() => traits.changeBoolean(speed.id, value)}
-            />
-          ))}
-    </div>
-  );
-}
-
-function UltracodeControl({
-  traits,
-  ultracode,
-}: {
-  traits: TraitsSelection;
-  ultracode: BooleanProviderOptionDescriptor;
-}) {
-  const on = ultracode.currentValue === true;
-  return (
-    <div className="flex rounded-lg bg-input/40 p-0.5">
-      <button
-        type="button"
-        aria-pressed={on}
-        data-checked={on || undefined}
-        className={FOOTER_SEGMENT}
-        onClick={() => traits.changeBoolean(ultracode.id, !on)}
-      >
-        <WorkflowIcon aria-hidden="true" className={cn("size-3", on && effortColor("ultracode"))} />
-        {ultracode.label}
-      </button>
+      {choices.map((choice) => {
+        const checked = choice.id === selected;
+        const tier = serviceTierSpeed(choice);
+        const button = (
+          <button
+            key={choice.id}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            data-checked={checked || undefined}
+            className={FOOTER_SEGMENT}
+            onClick={() => traits.changeSelect(speed, choice.id)}
+          >
+            {tier ? <FastBolt ultra={tier === "ultrafast"} active={checked} /> : null}
+            {choice.label}
+          </button>
+        );
+        return choice.description ? (
+          <SharedTooltipTrigger key={choice.id} render={button} label={choice.description} />
+        ) : (
+          button
+        );
+      })}
     </div>
   );
 }
@@ -701,11 +701,22 @@ export function ComposerPickerFooter(props: {
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   const options = props.options?.traits.modelIsUnavailable ? null : props.options;
+  const ultracode = options?.ultracode;
+  const ultracodeOn = ultracode?.currentValue === true;
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2">
       {options?.speed ? <SpeedControl traits={options.traits} speed={options.speed} /> : null}
-      {options?.ultracode ? (
-        <UltracodeControl traits={options.traits} ultracode={options.ultracode} />
+      {options && ultracode ? (
+        <FooterToggle
+          pressed={ultracodeOn}
+          onToggle={(next) => options.traits.changeBoolean(ultracode.id, next)}
+        >
+          <WorkflowIcon
+            aria-hidden="true"
+            className={cn("size-3", ultracodeOn && effortColor("ultracode"))}
+          />
+          {ultracode.label}
+        </FooterToggle>
       ) : null}
       <PermissionsMenu
         runtimeMode={props.runtimeMode}
