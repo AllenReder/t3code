@@ -820,6 +820,13 @@
         void updateMigrationProgress();
       }
     </script>
+    <!-- Chromium skips backdrop filters under display:none. Keep the SVG in layout at zero size. -->
+    <svg width="0" height="0" aria-hidden="true">
+      <filter id="t3-sidebar-backdrop" color-interpolation-filters="sRGB">
+        <feFlood flood-color="oklch(from var(--sidebar) l c h / 1)" result="sidebar" />
+        <feComposite in="SourceGraphic" in2="sidebar" operator="over" />
+      </filter>
+    </svg>
     <script type="module" src="/src/bootstrap.ts"></script>
   </body>
 </html>

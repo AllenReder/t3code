@@ -619,8 +619,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     var(--dropdown-glass-surface) 18%,
     color-mix(in srgb, var(--dropdown-glass-surface) var(--glass-opacity), transparent)
   );
-  -webkit-backdrop-filter: var(--glass-backdrop-filter, blur(var(--glass-blur)));
-  backdrop-filter: var(--glass-backdrop-filter, blur(var(--glass-blur)));
+  --dropdown-glass-filter: var(
+    --glass-backdrop-filter,
+    blur(var(--glass-blur)) var(--sidebar-backdrop-fill,)
+  );
+  -webkit-backdrop-filter: var(--dropdown-glass-filter);
+  backdrop-filter: var(--dropdown-glass-filter);
   border: 1px solid
     color-mix(
       in srgb,
@@ -2014,6 +2018,9 @@ html.electron {
 
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   html[data-vibrant-sidebar]:has([data-slot="sidebar-inner"], [data-main-chat]) {
+    /* Without an opaque backing, the blurred image lets sharp sidebar text show through. */
+    --sidebar-backdrop-fill: url("#t3-sidebar-backdrop");
+
     /* Theme sync writes inline chrome colors on both layers. */
     &,
     & body {
