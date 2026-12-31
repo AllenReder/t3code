@@ -356,7 +356,7 @@ function UsageFill({
   tick,
 }: {
   readonly fill: number;
-  readonly tone: UsageTone | "info";
+  readonly tone: UsageTone;
   readonly tick: number | null;
 }) {
   return (
@@ -371,9 +371,7 @@ function UsageFill({
             ? "bg-error/15"
             : tone === "warning"
               ? "bg-warning/15"
-              : tone === "info"
-                ? "bg-info/15"
-                : "bg-foreground/10",
+              : "bg-foreground/10",
         )}
         style={{ width: `${fill}%` }}
       />
@@ -475,7 +473,7 @@ export function ThreadDetailsContext({
               />
             }
           >
-            {used !== null ? <UsageFill fill={used} tone={tone ?? "info"} tick={tick} /> : null}
+            {used !== null ? <UsageFill fill={used} tone={tone} tick={tick} /> : null}
             <span className="truncate">{gt({ context: "context window row label" })`Context`}</span>
             <span className="inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
               <span dir="ltr">
@@ -484,11 +482,7 @@ export function ThreadDetailsContext({
                   : usedTokens}
               </span>
               {used !== null ? (
-                <span
-                  className={
-                    tone ? cn(limitValueColor(tone), "light:brightness-85") : "text-info-foreground"
-                  }
-                >
+                <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
                   {used}%
                 </span>
               ) : null}
