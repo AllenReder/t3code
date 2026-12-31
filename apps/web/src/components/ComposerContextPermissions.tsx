@@ -14,7 +14,7 @@ import {
 } from "../state/runtimeModeLimits";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { HiddenThreadContext } from "./chat/backgroundThread";
-import { ComposerControl } from "./chat/ComposerControl";
+import { ComposerContextControl } from "./chat/ComposerControl";
 import { ComposerPermissionsSection } from "./chat/ComposerFooterControls";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import { useComposerMenuState } from "./chat/useComposerMenuState";
@@ -63,11 +63,9 @@ export function ComposerContextPermissions(props: {
         render={
           <MenuTrigger
             render={
-              <ComposerControl
-                size="xs"
+              <ComposerContextControl
                 className="ms-auto min-w-0 shrink-0"
                 aria-label={gt`Permissions: ${{ label }}`}
-                data-composer-context-control
               />
             }
           />

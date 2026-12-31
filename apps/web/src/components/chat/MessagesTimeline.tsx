@@ -217,6 +217,7 @@ function TimelineListFooter({
   readonly status: ReactNode;
   readonly children?: ReactNode;
 }) {
+  const canvas = use(ChatCanvasTimelineContext);
   const contentRef = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports growth of the footer's content, which the list does not follow
   useLayoutEffect(() => {
@@ -232,7 +233,7 @@ function TimelineListFooter({
   return (
     <div>
       <div ref={contentRef}>{children}</div>
-      <div className="relative min-h-4 overflow-clip">
+      <div ref={canvas?.registerTimelineEnd} className="relative min-h-4 overflow-clip">
         {status === null ? null : (
           <div className="pointer-events-none absolute inset-x-0 top-0">{status}</div>
         )}

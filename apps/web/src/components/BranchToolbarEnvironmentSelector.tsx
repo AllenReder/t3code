@@ -1,4 +1,4 @@
-import { ComposerSelectControl } from "./chat/ComposerControl";
+import { ComposerContextSelect, ComposerContextStatus } from "./chat/ComposerControl";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { useAtomValue } from "@effect/atom-react";
 import { shortcutLabelForCommand } from "../keybindings";
@@ -80,14 +80,9 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
     ...(onAddToMachine ? [{ value: ADD_MACHINE_VALUE, label: gt`Add to another machine` }] : []),
   ];
 
-  // Match the xs control's height and padding: the composer strip has no min-height,
-  // and its glass seam assumes that height even when this label is the only control.
   if (envLocked || (onEnvironmentChange === undefined && onAddToMachine === undefined)) {
     const lockedRow = (
-      <span
-        className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 border border-transparent px-1.75 font-normal text-muted-foreground/70 text-sm sm:h-6 sm:text-xs"
-        data-composer-context-control
-      >
+      <ComposerContextStatus className="text-muted-foreground/70">
         <EnvironmentMachineIcon
           kind={activeEnvironment?.machine ?? "server"}
           className="size-3 shrink-0"
@@ -97,7 +92,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
             {activeEnvironment?.label ?? gt`Run on`}
           </span>
         </ComposerContextLabel>
-      </span>
+      </ComposerContextStatus>
     );
     return (
       <SharedTooltipTrigger render={lockedRow} label={activeEnvironment?.label ?? gt`Run on`} />
@@ -124,12 +119,10 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
     >
       <SharedTooltipTrigger
         render={
-          <ComposerSelectControl
-            size="xs"
+          <ComposerContextSelect
             className="min-w-0 max-w-full"
             aria-label={gt`Run on`}
             data-composer-shortcut="composer.host"
-            data-composer-context-control
           />
         }
         label={

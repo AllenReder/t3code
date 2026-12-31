@@ -9,11 +9,11 @@ import { DraftId } from "../composerDraftStore";
 import type { MessageResolver } from "../i18n/messages";
 
 // Register extra font sizes and background images so tailwind-merge does not
-// treat text-2xs or bg-composer-seam-below as colors.
+// treat text-2xs or bg-composer-seam-above as colors.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: { text: ["2xs", "3xs", "4xs", "5xs"] },
-    classGroups: { "bg-image": [{ bg: ["composer-seam-below", "composer-seam-above"] }] },
+    classGroups: { "bg-image": [{ bg: ["composer-seam-above"] }] },
   },
 });
 

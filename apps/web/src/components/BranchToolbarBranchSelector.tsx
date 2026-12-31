@@ -84,7 +84,7 @@ import {
 } from "./ThreadStatusIndicators";
 
 import { ComboboxItem, ComboboxTrigger } from "./ui/combobox";
-import { ComposerControl } from "./chat/ComposerControl";
+import { ComposerContextControl } from "./chat/ComposerControl";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { closeOpenPopups } from "./ui/open-popups";
 import { PickerRowContent } from "./ui/picker-row-content";
@@ -984,7 +984,7 @@ export function BranchToolbarBranchSelector({
       >
         {displayMode !== "panel" ? (
           <ThreadPullRequestBadgeControl
-            render={<ComposerControl size="xs" />}
+            render={<ComposerContextControl />}
             badge={prBadge}
             environmentId={environmentId}
             projectId={serverThread?.projectId ?? null}
@@ -1000,7 +1000,7 @@ export function BranchToolbarBranchSelector({
         ) : null}
         {displayMode !== "panel" && linkedIssues.length > 0 ? (
           <ThreadLinkedIssueBadgeControl
-            render={<ComposerControl size="xs" className="min-w-0 max-w-28 shrink" />}
+            render={<ComposerContextControl className="min-w-0 max-w-28 shrink" />}
             environmentId={environmentId}
             threadRef={threadRef}
             issues={linkedIssues}
@@ -1021,7 +1021,7 @@ export function BranchToolbarBranchSelector({
               displayMode === "panel" ? (
                 <ThreadDetailsControl part="select" />
               ) : (
-                <ComposerControl size="xs" />
+                <ComposerContextControl />
               )
             }
             className="min-w-0 max-w-full active:scale-100"

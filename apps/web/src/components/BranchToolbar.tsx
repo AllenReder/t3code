@@ -74,7 +74,7 @@ import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
 } from "./chat/threadDetailsPanelStyles";
-import { ComposerControl } from "./chat/ComposerControl";
+import { ComposerContextControl, ComposerContextStatus } from "./chat/ComposerControl";
 import {
   Menu,
   MenuGroup,
@@ -371,26 +371,26 @@ const RunContextSelector = memo(function RunContextSelector({
   );
 
   if (isLocked) {
+    const Status = isPanel ? "span" : ComposerContextStatus;
     return (
-      <span
+      <Status
         className={cn(
-          "inline-flex h-7 min-w-0 max-w-[48%] flex-initial items-center justify-start gap-1 rounded-md border border-transparent px-1.75 font-normal text-foreground/70 text-sm sm:h-6 sm:text-xs dark:text-muted-foreground",
-          isPanel && "max-w-full",
-          isPanel && THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
+          "inline-flex min-w-0 items-center justify-start text-foreground/70 dark:text-muted-foreground",
+          isPanel ? THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS : "max-w-[48%] flex-initial",
         )}
         onContextMenu={handleContextMenu}
         aria-label={panelLabel}
         data-composer-context-control
       >
         {triggerContent}
-      </span>
+      </Status>
     );
   }
 
   return (
     <Menu open={menuOpen} onOpenChange={setMenuOpen}>
       <MenuTrigger
-        render={isPanel ? <ThreadDetailsControl part="select" /> : <ComposerControl size="xs" />}
+        render={isPanel ? <ThreadDetailsControl part="select" /> : <ComposerContextControl />}
         className={isPanel ? undefined : "min-w-0 max-w-[48%] flex-initial justify-start"}
         onContextMenu={handleContextMenu}
         onMouseDownCapture={
@@ -917,11 +917,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   }
 
   return (
-    <ComposerSurface.ContextStrip
-      ref={attachStrip}
-      data-compact={labelsOverflow ? "" : undefined}
-      className={cn("gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground")}
-    >
+    <ComposerSurface.ContextStrip ref={attachStrip} data-compact={labelsOverflow ? "" : undefined}>
       {showGitControls ? (
         <div className="contents @xl/composer-surface:hidden">
           <RunContextSelector {...runContextProps} />
@@ -930,7 +926,7 @@ export const BranchToolbar = memo(function BranchToolbar({
       {showGitControls || showEnvironmentIndicator ? (
         <div
           className={cn(
-            "min-h-7 min-w-10 items-center gap-1 sm:min-h-6",
+            "min-w-10 items-center gap-1",
             showGitControls ? "hidden @xl/composer-surface:flex" : "flex",
             "flex-1",
           )}
@@ -979,16 +975,15 @@ export const BranchToolbar = memo(function BranchToolbar({
       ) : null}
       {!showGitControls ? null : !showBranchControls ? (
         startsNewWorktree ? (
-          <span
-            className="min-w-0 flex-initial truncate px-1.75 @xl/composer-surface:ml-auto"
-            data-composer-context-control
-          >
-            {plainProjectBaseBranch === ""
-              ? m(msg("Each repository starts from its own default branch"))
-              : m(
-                  msg`Repositories start from ${{ branch: plainProjectBaseBranch }} where they have it`,
-                )}
-          </span>
+          <ComposerContextStatus className="flex-initial @xl/composer-surface:ml-auto">
+            <span className="truncate">
+              {plainProjectBaseBranch === ""
+                ? m(msg("Each repository starts from its own default branch"))
+                : m(
+                    msg`Repositories start from ${{ branch: plainProjectBaseBranch }} where they have it`,
+                  )}
+            </span>
+          </ComposerContextStatus>
         ) : null
       ) : (
         <BranchToolbarBranchSelector
