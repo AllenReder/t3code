@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import { observeResize } from "~/lib/observeResize";
+import type { SidebarProjectScope } from "~/sidebarProjectGrouping";
 
 import {
   filterVisibleThreadListThreads,
@@ -32,7 +33,7 @@ function pendingSidebarRouteReveal(
   return reveal.pendingKey;
 }
 
-function completeSidebarRouteReveal(reveal: SidebarRouteReveal): void {
+export function completeSidebarRouteReveal(reveal: SidebarRouteReveal): void {
   reveal.pendingKey = null;
 }
 
@@ -115,12 +116,15 @@ export function resolveSidebarRouteReveal<T extends RevealableThread>(input: {
   readonly routeKey: string | null;
   readonly routeKeyInPlace: boolean;
   readonly isSearching: boolean;
-  readonly scopedProjectKeys: ReadonlySet<string> | null;
+  readonly scope: Pick<SidebarProjectScope, "profile" | "scopedProjectKeys">;
   readonly delegatedUnderParent: ReadonlySet<string>;
   readonly findThread: (key: string) => T | undefined;
 }): { readonly pendingKey: string | null; readonly hiddenThread: T | null } {
-  const { reveal, routeKey, isSearching, scopedProjectKeys, delegatedUnderParent, findThread } =
-    input;
+  const { reveal, routeKey, isSearching, scope, delegatedUnderParent, findThread } = input;
+  const { scopedProjectKeys } = scope;
+  // Reloading can restore a chat outside the last chosen profile. Only a
+  // subsequent navigation should leave that profile to reveal another row.
+  if (scope.profile && reveal.observedKey === null) reveal.observedKey = routeKey;
   const pendingKey = pendingSidebarRouteReveal(reveal, routeKey, input.routeKeyInPlace);
   // Search results replace the thread list; the reveal waits for it to return.
   const thread = pendingKey === null || isSearching ? undefined : findThread(pendingKey);
