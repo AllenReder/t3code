@@ -133,6 +133,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
    * tooltip, and toolbar controls cannot quietly drift apart.
    */
   --control-radius: 0.5rem;
+  --composer-send-size: --spacing(9);
   --sidebar-content-inset: 0.5rem;
   --sidebar-control-gap: 0.5rem;
   --sidebar-icon-color: color-mix(
@@ -177,6 +178,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-gutter-end: calc(env(safe-area-inset-right) + var(--workspace-gutter));
 
   @variant sm {
+    --composer-send-size: --spacing(8);
     --workspace-gutter: 1.25rem;
     --workspace-titlebar-control-size: 1.75rem;
   }
@@ -891,6 +893,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   * {
     @apply border-border outline-ring/50;
+    corner-shape: squircle;
+  }
+  /* Inset borders and outlines need the same curve as their host. */
+  ::before,
+  ::after {
+    corner-shape: inherit;
   }
   /* The app's 2px outlines stay inside controls at clipped and scrollport edges. */
   *,
@@ -916,6 +924,38 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
   body {
     @apply text-foreground relative;
+  }
+}
+
+/* Keep circles and pill ends round, including variant and pseudo-element utilities. */
+@utility rounded-full {
+  corner-shape: round;
+}
+@utility rounded-l-full {
+  corner-left-shape: round;
+}
+@utility rounded-r-full {
+  corner-right-shape: round;
+}
+
+@utility chat-composer-layout {
+  --composer-frame-width: 1px;
+  --composer-footer-inset: --spacing(2);
+  --composer-inner-radius: var(--radius-2xl);
+  --composer-radius: var(--composer-inner-radius);
+
+  &:has([data-chat-composer-mobile-collapsed="false"]) {
+    --corner-scale: 1;
+    @supports (corner-shape: squircle) {
+      /* Match a circle on the diagonal: (1 - 2^(-1/2)) / (1 - 2^(-1/4)). */
+      --corner-scale: 1.8409;
+    }
+    --composer-inner-radius: calc(
+      (var(--composer-send-size) / 2 + var(--composer-footer-inset)) * var(--corner-scale)
+    );
+    --composer-radius: calc(
+      var(--composer-inner-radius) + var(--composer-frame-width) * var(--corner-scale)
+    );
   }
 }
 

@@ -16,6 +16,7 @@
 button[data-type="item"],
 button[data-type="item"]::before {
   border-radius: var(--radius-md);
+  corner-shape: squircle;
 }
 svg[data-icon-name="t3-tree-icon-loading"] {
   opacity: 0.6;
