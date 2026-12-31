@@ -293,6 +293,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-diff-deletion-foreground: var(--diff-deletion-foreground);
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
+  --color-effort-low: light-dark(var(--color-green-600), var(--color-green-400));
+  --color-effort-medium: light-dark(var(--color-cyan-600), var(--color-cyan-400));
+  --color-effort-high: light-dark(var(--color-blue-600), var(--color-blue-400));
+  --color-effort-xhigh: light-dark(var(--color-purple-600), var(--color-purple-400));
+  --color-effort-max: light-dark(#b7791f, #f4b942);
   --color-guest: var(--guest);
   --color-guest-foreground: var(--guest-foreground);
   --color-guest-surface: var(--guest-surface);
@@ -2739,7 +2744,7 @@ code {
   color: var(--code-foreground) !important;
 }
 
-.ultrathink-frame {
+:root {
   --ultrathink-spectrum: linear-gradient(
     120deg,
     #ff6b6b 0%,
@@ -2750,6 +2755,9 @@ code {
     #ec4899 90%,
     #ff6b6b 100%
   );
+}
+
+.ultrathink-frame {
   position: relative;
 }
 

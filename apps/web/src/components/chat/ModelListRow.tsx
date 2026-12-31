@@ -45,12 +45,14 @@ export const ModelListRow = memo(function ModelListRow(props: {
     subProvider: props.subProvider,
   };
 
+  const modelKey = modelPickerModelKey(props.instanceId, props.slug);
   const row = (
     <ComboboxItem
       hideIndicator
       selectedFill={false}
       index={props.index}
-      value={modelPickerModelKey(props.instanceId, props.slug)}
+      value={modelKey}
+      data-glide-chosen={props.isSelected ? modelKey : undefined}
       disabled={Boolean(props.disabledReason)}
       className={cn(
         "group relative w-full !min-w-0 max-w-full cursor-pointer",
@@ -86,7 +88,12 @@ export const ModelListRow = memo(function ModelListRow(props: {
             {/* The logo is decorative, so name the provider for screen readers. */}
             <span className="sr-only">, {props.providerDisplayName}</span>
           </div>
-          {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+          {props.isSelected ? (
+            <CheckIcon
+              className="size-3.5 shrink-0 text-primary dark:text-info"
+              aria-hidden="true"
+            />
+          ) : null}
           {props.subProvider ? (
             <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
               {props.subProvider}

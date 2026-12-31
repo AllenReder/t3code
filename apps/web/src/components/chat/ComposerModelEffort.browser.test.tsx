@@ -12,7 +12,11 @@ import "~/index.css";
 import { act, render } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { PortalContainerContext } from "../ui/portal-container";
-import { ComposerEffortColumn, describeComposerEffort } from "./ComposerModelEffort";
+import {
+  ComposerModelOptions,
+  describeComposerEffort,
+  useComposerModelOptions,
+} from "./ComposerModelEffort";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
 // Shaped like Devin over ACP: its session mode comes first, and its reasoning id is its own.
@@ -76,21 +80,21 @@ function traitsInput(
   };
 }
 
-function Column() {
+function ModelOptions() {
   const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([]);
-  const traits = traitsInput(options, (next) => setOptions(next ?? []));
+  const modelOptions = useComposerModelOptions(
+    traitsInput(options, (next) => setOptions(next ?? [])),
+  );
   return (
     <>
-      <div data-model-picker-effort>
-        <ComposerEffortColumn traits={traits} />
-      </div>
-      <p role="status">{describeComposerEffort(traits, "bars", "sm").suffix}</p>
+      <ComposerModelOptions modelLabel="Fusion" options={modelOptions} />
+      <p role="status">{describeComposerEffort(modelOptions, "bars", "sm").suffix}</p>
     </>
   );
 }
 
 it("draws an agent's reasoning as bars and keeps its mode out of the levels", async () => {
-  await using screen = await render(<Column />, { router: false }); // no routes involved
+  await using screen = await render(<ModelOptions />, { router: false }); // no routes involved
   const status = screen.getByRole("status");
   expect(status.element().querySelector("[data-composer-effort-glyph]")).not.toBeNull();
   await expect.element(status).toHaveTextContent("");
@@ -99,10 +103,14 @@ it("draws an agent's reasoning as bars and keeps its mode out of the levels", as
   await expect.element(levels.getByRole("radio")).toHaveLength(3);
   await expect.element(screen.getByRole("radio", { name: "Plan" })).not.toBeInTheDocument();
 
-  // Up and Down walk from the levels through the option rows without opening their menus.
+  // Left and Right pick a level. Down moves through options without opening their menus.
   await userEvent.tab();
   await expect.element(screen.getByRole("radio", { name: "Medium" })).toHaveFocus();
-  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+  await userEvent.keyboard("{ArrowRight}");
+  await expect
+    .element(screen.getByRole("radio", { name: "High" }))
+    .toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
   const speed = screen.getByRole("button", { name: "Speed: Standard" });
   await expect.element(speed).toHaveFocus();
   await expect.element(page.getByRole("menuitemradio")).not.toBeInTheDocument();
@@ -133,7 +141,7 @@ it("moves between effort and option rows with arrow keys in a thread pop-out", a
     createPortal(
       <OwnerWindowContext value={popoutWindow}>
         <PortalContainerContext value={popoutWindow.document.body}>
-          <Column />
+          <ModelOptions />
         </PortalContainerContext>
       </OwnerWindowContext>,
       popoutWindow.document.body,
@@ -156,7 +164,7 @@ it("moves between effort and option rows with arrow keys in a thread pop-out", a
       );
     });
 
-  await press("ArrowDown");
+  await press("ArrowRight");
   expect(popoutWindow.document.activeElement?.textContent).toContain("High");
 
   await press("ArrowDown");

@@ -27,6 +27,7 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { GlideThumb } from "./GlideThumb";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
@@ -219,7 +220,7 @@ function ModelPickerProviderNotices({
     notice: string;
     canUpdateInSettings: boolean;
   }>;
-  onRequestClose: (() => void) | undefined;
+  onRequestClose: () => void;
   onOpenProviderSetup: ((instanceId: ProviderInstanceId) => void) | undefined;
 }) {
   const gt = useGT();
@@ -237,7 +238,7 @@ function ModelPickerProviderNotices({
               <InlineButton
                 className="mt-1"
                 onClick={() => {
-                  onRequestClose?.();
+                  onRequestClose();
                   onOpenProviderSetup?.(entry.instanceId);
                 }}
               >
@@ -262,7 +263,7 @@ function ModelPickerProviderNotices({
               {" "}
               <InlineButton
                 onClick={() => {
-                  onRequestClose?.();
+                  onRequestClose();
                   void navigate({ to: "/settings/providers" });
                 }}
               >
@@ -279,11 +280,13 @@ function ModelPickerProviderNotices({
 function ModelPickerList({
   listRef,
   itemKeys,
+  glideSelection,
   extraData,
   renderItem,
 }: {
   listRef: RefObject<LegendListRef | null>;
   itemKeys: ReadonlyArray<string>;
+  glideSelection: boolean;
   extraData: unknown;
   renderItem: (props: { item: string; index: number }) => ReactNode;
 }) {
@@ -300,6 +303,7 @@ function ModelPickerList({
 
   return (
     <div
+      data-glide-scope
       className={cn(
         "relative min-h-0 overflow-hidden pr-px",
         itemKeys.length > 0 ? "flex-1" : "h-0",
@@ -317,6 +321,14 @@ function ModelPickerList({
           recycleItems
           contentContainerClassName="pl-2 pr-px"
           ItemSeparatorComponent={ModelListSeparator}
+          // Keep the background in the same scrolling layer as the recycled rows.
+          ListHeaderComponent={
+            glideSelection ? (
+              <div className="relative h-0">
+                <GlideThumb className="rounded-sm bg-foreground/[0.07]" />
+              </div>
+            ) : null
+          }
           onLayout={updateScrollFades}
           onScroll={updateScrollFades}
           onReady={updateScrollFades}
@@ -362,18 +374,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   keybindings?: ResolvedKeybindingsConfig;
   modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
   terminalOpen: boolean;
-  onRequestClose?: () => void;
+  onRequestClose: () => void;
   onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
-  getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
+  getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
   /** The owning popup moves focus here when it opens (its `initialFocus`). */
   searchInputRef: RefObject<HTMLInputElement | null>;
-  /** Sits beside an effort column: fills the shared row, and stacks above it on narrow screens. */
-  docked?: boolean;
-  /** Right at the end of the search text moves into the popup's effort column. */
-  onFocusEffort?: () => void;
-  /** Closes the list column, inside the popup's fixed height. */
-  listFooter?: ReactNode;
+  composer?: {
+    focusEffort: () => void;
+    sharing: ReactNode;
+  };
   onAddProvider?: () => void;
 }) {
   const gt = useGT();
@@ -381,6 +391,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const locale = useLocale();
   const {
     searchInputRef,
+    composer,
     keybindings: providedKeybindings,
     modelOptionsByInstance,
     instanceEntries,
@@ -536,7 +547,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     instanceId: ProviderInstanceId,
     additive = false,
   ): string | null => {
-    if (getModelDisabledReason?.(instanceId, modelSlug)) {
+    if (getModelDisabledReason(instanceId, modelSlug)) {
       return null;
     }
     const options = modelOptionsByInstance.get(instanceId);
@@ -650,6 +661,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const isSearching = searchQuery.trim().length > 0;
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
   const tallestTabUnits = (() => {
+    if (composer) return 0;
     const unitsByTab = new Map<ProviderInstanceId | "favorites", number>();
     const addRow = (tab: ProviderInstanceId | "favorites") => {
       const previous = unitsByTab.get(tab);
@@ -850,7 +862,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   });
 
   const modelJumpModelKeys = visibleModels
-    .filter((model) => !getModelDisabledReason?.(model.instanceId, model.slug))
+    .filter((model) => !getModelDisabledReason(model.instanceId, model.slug))
     .slice(0, MODEL_PICKER_JUMP_KEYBINDING_COMMANDS.length)
     .map((model) => modelPickerModelKey(model.instanceId, model.slug));
   const allItemKeys = ((): string[] => [
@@ -978,12 +990,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       <div
         ref={pickerContentRef}
         className={cn(
-          "relative flex w-screen max-w-90 flex-row overflow-hidden",
-          props.docked ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none" : "max-h-86.5",
+          "relative flex flex-row overflow-hidden",
+          composer ? "min-h-0 w-full flex-1" : "max-h-86.5 w-screen max-w-90",
         )}
-        // Docked, the popup sets the height; a minimum here would overflow short windows.
+        // The composer popup supplies the height, including in short windows.
         style={
-          props.docked
+          composer
             ? undefined
             : isSearching
               ? { height: searchHeight }
@@ -1000,7 +1012,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             onFocusSearch={focusSearchInput}
             instanceEntries={sidebarInstanceEntries}
             badgeTextByInstanceId={badgeTextByInstanceId}
-            showFavorites
             {...(props.onAddProvider ? { onAddProvider: props.onAddProvider } : {})}
             {...(selectableUnavailableInstanceIds ? { selectableUnavailableInstanceIds } : {})}
             {...(lockedDisabledInstanceIds
@@ -1071,7 +1082,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               placeholder={gt`Search models...`}
               value={searchQuery}
               onChange={(e) => {
-                if (!isSearching) setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
+                if (!composer && !isSearching)
+                  setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
                 setSearchQuery(e.target.value);
               }}
               onKeyDown={(e) => {
@@ -1105,11 +1117,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 if (e.key === "Escape") {
                   e.preventDefault();
                   e.stopPropagation();
-                  onRequestClose?.();
+                  onRequestClose();
                   return;
                 }
                 if (
-                  props.onFocusEffort &&
+                  composer &&
                   e.key === "ArrowRight" &&
                   !e.altKey &&
                   !e.ctrlKey &&
@@ -1119,7 +1131,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 ) {
                   e.preventDefault();
                   e.stopPropagation();
-                  // The column shows the selected model's effort, so a highlighted model is picked
+                  // The controls show the selected model's effort, so a highlighted model is picked
                   // first; the owning popup then moves focus to that model's levels.
                   const highlighted = highlightedModelKeyRef.current
                     ? parseModelPickerModelKey(highlightedModelKeyRef.current)
@@ -1128,7 +1140,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     highlighted !== null &&
                     highlightedModelKeyRef.current !== activeModelKey &&
                     handleModelSelect(highlighted.slug, highlighted.instanceId) !== null;
-                  if (!pickedNew) props.onFocusEffort();
+                  if (!pickedNew) composer.focusEffort();
                   return;
                 }
                 if (e.key === "Enter" && highlightedModelKeyRef.current) {
@@ -1161,6 +1173,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             <ModelPickerList
               listRef={modelListRef}
               itemKeys={filteredItemKeys}
+              glideSelection={composer !== undefined && selectedModelKeys === undefined}
               extraData={modelListExtraData}
               renderItem={({ item: modelKey, index }) => {
                 if (legacySection?.key === modelKey) {
@@ -1229,8 +1242,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 if (!model) {
                   return null;
                 }
-                const disabledReason =
-                  getModelDisabledReason?.(model.instanceId, model.slug) ?? null;
+                const disabledReason = getModelDisabledReason(model.instanceId, model.slug);
                 return (
                   <ModelListRow
                     key={modelKey}
@@ -1276,7 +1288,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}
             />
-            {props.listFooter}
+            {composer?.sharing}
           </div>
         </Combobox>
       </div>
