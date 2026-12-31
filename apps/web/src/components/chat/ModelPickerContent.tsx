@@ -1,5 +1,6 @@
 import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   type ResolvedKeybindingsConfig,
@@ -402,6 +403,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     onOpenProviderSetup,
   } = props;
   const [searchQuery, setSearchQuery] = useState("");
+  const narrow = useMediaQuery({ max: 448 });
+  const providersBelow = composer !== undefined && narrow;
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);
   const view = useOwnerWindow();
@@ -990,8 +993,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       <div
         ref={pickerContentRef}
         className={cn(
-          "relative flex flex-row overflow-hidden",
-          composer ? "min-h-0 w-full flex-1" : "max-h-86.5 w-screen max-w-90",
+          "relative flex overflow-hidden",
+          composer ? "min-h-0 min-w-0 flex-1" : "max-h-86.5 w-screen max-w-90",
+          providersBelow && "flex-col-reverse",
         )}
         // The composer popup supplies the height, including in short windows.
         style={
@@ -1007,6 +1011,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       >
         {showSidebar && (
           <ModelPickerSidebar
+            horizontal={providersBelow}
             selectedInstanceId={selectedInstanceId}
             onSelectInstance={handleSelectInstance}
             onFocusSearch={focusSearchInput}
@@ -1074,7 +1079,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           <div
             className={cn(
               "flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40",
-              showSidebar && "border-l border-border/70",
+              composer && "@container/models",
+              showSidebar &&
+                (providersBelow ? "border-b border-border/70" : "border-s border-border/70"),
             )}
           >
             <ComboboxSearchInput
@@ -1183,7 +1190,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                       index={index}
                       value={modelKey}
                       aria-expanded={legacySection.isExpanded}
-                      className="group w-full cursor-pointer"
+                      className="group h-(--picker-row) w-full cursor-pointer"
                     >
                       <span className="text-sm leading-snug text-muted-foreground group-hover:text-foreground group-data-highlighted:text-foreground">
                         {legacySection.isExpanded
@@ -1268,7 +1275,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     showNewBadge={model.badge === "new"}
                     unavailable={model.isUnavailable === true}
                     notice={model.notice}
-                    jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
+                    jumpLabel={providersBelow ? null : (modelJumpLabelByKey.get(modelKey) ?? null)}
                     disabledReason={disabledReason}
                     onToggleFavorite={toggleFavorite}
                   />

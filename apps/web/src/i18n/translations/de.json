@@ -4722,6 +4722,7 @@
   "5247616dc4bf5c38": "Aus",
   "d8f19562174b57a4": "Optionen",
   "3fbd7249c987df12": "Aufwand",
+  "dc63f3a89021503b": [["count", "plural", { "one": [["count"], " Stufe"], "other": [["count"], " Stufen"] }]],
   "0ed645b93e33d0b7": "Schnell",
   "1ed68d1bf9db2d7a": "Keine Aufwandsstufen",
   "c4a614427d045f96": "Abbrechen",

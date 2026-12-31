@@ -126,7 +126,10 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   const trigger = isDisabled ? <span className="relative block w-full">{button}</span> : button;
 
   return (
-    <div className="relative w-full" data-model-picker-provider={props.entry.instanceId}>
+    <div
+      className="relative w-(--picker-row,--spacing(9)) shrink-0"
+      data-model-picker-provider={props.entry.instanceId}
+    >
       <Tooltip>
         <TooltipTrigger render={trigger} />
         <TooltipPopup
@@ -142,6 +145,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
 });
 
 export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
+  horizontal: boolean;
   selectedInstanceId: ProviderInstanceId | "favorites";
   onSelectInstance: (instanceId: ProviderInstanceId | "favorites") => void;
   onFocusSearch: () => void;
@@ -158,23 +162,38 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   const [hoveredInstanceId, setHoveredInstanceId] = useState<ProviderInstanceId | null>(null);
   return (
     <Toolbar.Root
-      className="flex w-11 shrink-0 flex-col overflow-hidden bg-muted/30"
+      className={cn(
+        "flex shrink-0 overflow-hidden bg-muted/30",
+        props.horizontal ? "h-11" : "w-11 flex-col",
+      )}
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}
-      orientation="vertical"
+      orientation={props.horizontal ? "horizontal" : "vertical"}
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        if (event.key === "ArrowRight") {
+        if (event.key === (props.horizontal ? "ArrowUp" : "ArrowRight")) {
           event.preventDefault();
           props.onFocusSearch();
           return;
         }
       }}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div data-glide-scope className="relative isolate flex min-h-full flex-col gap-1 p-1">
-          <GlideThumb className="rounded-md bg-foreground/10 forced-colors:outline-2" />
-          <div className="relative w-full" data-model-picker-provider="favorites">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div
+          data-glide-scope
+          className={cn(
+            "relative isolate flex gap-1 p-1 in-data-[composer-model-picker]:gap-0.5",
+            props.horizontal ? "w-max min-w-full" : "min-h-full flex-col",
+          )}
+        >
+          <GlideThumb
+            axis={props.horizontal ? "x" : "y"}
+            className="rounded-md bg-foreground/10 forced-colors:outline-2"
+          />
+          <div
+            className="relative w-(--picker-row,--spacing(9)) shrink-0"
+            data-model-picker-provider="favorites"
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -201,7 +220,15 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
               </TooltipPopup>
             </Tooltip>
           </div>
-          <div className="border-b border-border/70" aria-hidden="true" />
+          <div
+            className={cn(
+              "border-border/70",
+              props.horizontal
+                ? "border-s"
+                : "border-b in-data-[composer-model-picker]:mb-2 in-data-[composer-model-picker]:-translate-y-px",
+            )}
+            aria-hidden="true"
+          />
 
           {props.instanceEntries.map((entry) => (
             <ModelPickerSidebarItem
@@ -222,7 +249,12 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         </div>
       </div>
       {props.onAddProvider ? (
-        <div className="shrink-0 p-1 pt-0">
+        <div
+          className={cn(
+            "shrink-0 p-1",
+            props.horizontal ? "w-10 ps-0" : "pt-0 in-data-[composer-model-picker]:pb-2.75",
+          )}
+        >
           <Tooltip>
             <TooltipTrigger
               render={

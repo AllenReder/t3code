@@ -4310,6 +4310,7 @@
   "5247616dc4bf5c38": "Av",
   "d8f19562174b57a4": "Alternativ",
   "3fbd7249c987df12": "Ansträngning",
+  "dc63f3a89021503b": [["count", "plural", { "one": [["count"], " nivå"], "other": [["count"], " nivåer"] }]],
   "0ed645b93e33d0b7": "Snabb",
   "1ed68d1bf9db2d7a": "Inga ansträngningsnivåer",
   "c4a614427d045f96": "Avbryt",

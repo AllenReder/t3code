@@ -55,7 +55,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
       data-glide-chosen={props.isSelected ? modelKey : undefined}
       disabled={Boolean(props.disabledReason)}
       className={cn(
-        "group relative w-full !min-w-0 max-w-full cursor-pointer",
+        "group relative h-(--picker-row) w-full !min-w-0 max-w-full cursor-pointer",
         props.disabledReason &&
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
@@ -77,11 +77,18 @@ export const ModelListRow = memo(function ModelListRow(props: {
       <div className="min-w-0 flex-1 text-left">
         <div className="flex min-w-0 items-center gap-2">
           <div
-            className="min-w-0 truncate text-sm font-normal leading-snug"
+            className={cn(
+              "min-w-0 truncate text-sm font-normal leading-snug @max-[15rem]/models:text-xs @max-[15rem]/models:leading-tight",
+              !props.notice &&
+                "@max-[15rem]/models:line-clamp-2 @max-[15rem]/models:whitespace-normal @max-[15rem]/models:wrap-anywhere",
+            )}
             // Names the row in full on hover only when it is cut off.
             onPointerEnter={(event) => {
               const name = event.currentTarget;
-              name.title = name.scrollWidth > name.clientWidth ? getDisplayModelName(model) : "";
+              name.title =
+                name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight
+                  ? getDisplayModelName(model)
+                  : "";
             }}
           >
             {getDisplayModelName(model)}
@@ -115,7 +122,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
         </div>
         {props.notice ? (
           <div
-            className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
+            className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word in-data-[composer-model-picker]:mt-0 in-data-[composer-model-picker]:truncate in-data-[composer-model-picker]:text-2xs"
             dir={textDirection(props.notice)}
           >
             {props.notice}
@@ -157,14 +164,15 @@ export const ModelListRow = memo(function ModelListRow(props: {
     </ComboboxItem>
   );
 
-  if (!props.disabledReason) {
+  const tooltip = props.disabledReason ?? props.notice;
+  if (!tooltip) {
     return row;
   }
 
   return (
     <SharedTooltipTrigger
       render={row}
-      label={props.disabledReason}
+      label={tooltip}
       side="left"
       align="center"
       disabled={false}

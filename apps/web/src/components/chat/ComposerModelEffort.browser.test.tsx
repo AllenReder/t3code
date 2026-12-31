@@ -87,7 +87,7 @@ function ModelOptions() {
   );
   return (
     <>
-      <ComposerModelOptions modelLabel="Fusion" options={modelOptions} />
+      <ComposerModelOptions options={modelOptions} />
       <p role="status">{describeComposerEffort(modelOptions, "bars", "sm").suffix}</p>
     </>
   );
@@ -103,10 +103,10 @@ it("draws an agent's reasoning as bars and keeps its mode out of the levels", as
   await expect.element(levels.getByRole("radio")).toHaveLength(3);
   await expect.element(screen.getByRole("radio", { name: "Plan" })).not.toBeInTheDocument();
 
-  // Left and Right pick a level. Down moves through options without opening their menus.
+  // Down selects a level, then moves through the remaining options without opening their menus.
   await userEvent.tab();
   await expect.element(screen.getByRole("radio", { name: "Medium" })).toHaveFocus();
-  await userEvent.keyboard("{ArrowRight}");
+  await userEvent.keyboard("{ArrowDown}");
   await expect
     .element(screen.getByRole("radio", { name: "High" }))
     .toHaveAttribute("aria-checked", "true");
@@ -164,7 +164,7 @@ it("moves between effort and option rows with arrow keys in a thread pop-out", a
       );
     });
 
-  await press("ArrowRight");
+  await press("ArrowDown");
   expect(popoutWindow.document.activeElement?.textContent).toContain("High");
 
   await press("ArrowDown");
