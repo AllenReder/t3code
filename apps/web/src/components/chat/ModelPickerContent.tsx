@@ -177,14 +177,13 @@ function adjacentModelPickerProvider(input: {
 }
 
 const EMPTY_MODEL_JUMP_LABELS = new Map<string, string>();
-const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 // Rendered heights in `--spacing` units. Chrome is the search box and list padding, plus a 1px border.
 const ROW_UNITS = 8;
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 15.5;
 
 function ModelListSeparator() {
-  return <div className="h-0.5" />;
+  return <div className="h-(--picker-gap,--spacing(0.5))" />;
 }
 
 function modelJumpLabelsByKey(
@@ -281,12 +280,14 @@ function ModelPickerProviderNotices({
 function ModelPickerList({
   listRef,
   itemKeys,
+  estimatedItemSize,
   glideSelection,
   extraData,
   renderItem,
 }: {
   listRef: RefObject<LegendListRef | null>;
   itemKeys: ReadonlyArray<string>;
+  estimatedItemSize: number;
   glideSelection: boolean;
   extraData: unknown;
   renderItem: (props: { item: string; index: number }) => ReactNode;
@@ -306,21 +307,21 @@ function ModelPickerList({
     <div
       data-glide-scope
       className={cn(
-        "relative min-h-0 overflow-hidden pr-px",
+        "relative min-h-0 overflow-hidden px-1",
         itemKeys.length > 0 ? "flex-1" : "h-0",
       )}
     >
-      <ComboboxListVirtualized aria-label={gt`Models`}>
+      <ComboboxListVirtualized aria-label={gt`Models`} flush>
         <LegendList<string>
           ref={scrollRef}
           data={itemKeys}
           extraData={extraData}
           keyExtractor={(modelKey) => modelKey}
           renderItem={renderItem}
-          estimatedItemSize={MODEL_LIST_ESTIMATED_ITEM_SIZE}
+          estimatedItemSize={estimatedItemSize}
           drawDistance={480}
           recycleItems
-          contentContainerClassName="pl-2 pr-px"
+          contentContainerClassName="pl-2 pr-0.5"
           ItemSeparatorComponent={ModelListSeparator}
           // Keep the background in the same scrolling layer as the recycled rows.
           ListHeaderComponent={
@@ -334,7 +335,7 @@ function ModelPickerList({
           onScroll={updateScrollFades}
           onReady={updateScrollFades}
           className={cn(
-            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-1.5 [&::-webkit-scrollbar-track]:my-2",
+            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain py-(--picker-inset,--spacing(2.5)) [&::-webkit-scrollbar-track]:my-2",
             getVirtualizedScrollFadeClassName({
               top: showTopScrollFade,
               bottom: showBottomScrollFade,
@@ -1180,6 +1181,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             <ModelPickerList
               listRef={modelListRef}
               itemKeys={filteredItemKeys}
+              estimatedItemSize={composer ? 36 : 32}
               glideSelection={composer !== undefined && selectedModelKeys === undefined}
               extraData={modelListExtraData}
               renderItem={({ item: modelKey, index }) => {

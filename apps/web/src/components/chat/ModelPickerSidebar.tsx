@@ -48,7 +48,7 @@ function describeUnavailableInstance(
 const PICKER_TOOLTIP_SIDE = "left" as const;
 const PICKER_TOOLTIP_SIDE_OFFSET = 8;
 const RAIL_BUTTON_CLASS_NAME =
-  "relative isolate flex w-full cursor-pointer aspect-square items-center justify-center rounded-md transition-colors not-aria-pressed:hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none";
+  "relative isolate flex size-(--picker-row,--spacing(9)) cursor-pointer items-center justify-center rounded-md transition-colors not-aria-pressed:hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none";
 
 const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   entry: ProviderInstanceEntry;
@@ -126,10 +126,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
   const trigger = isDisabled ? <span className="relative block w-full">{button}</span> : button;
 
   return (
-    <div
-      className="relative w-(--picker-row,--spacing(9)) shrink-0"
-      data-model-picker-provider={props.entry.instanceId}
-    >
+    <div className="relative shrink-0" data-model-picker-provider={props.entry.instanceId}>
       <Tooltip>
         <TooltipTrigger render={trigger} />
         <TooltipPopup
@@ -159,19 +156,20 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   onAddProvider?: () => void;
 }) {
   const m = useMessages();
+  const { horizontal } = props;
   const [hoveredInstanceId, setHoveredInstanceId] = useState<ProviderInstanceId | null>(null);
   return (
     <Toolbar.Root
       className={cn(
         "flex shrink-0 overflow-hidden bg-muted/30",
-        props.horizontal ? "h-11" : "w-11 flex-col",
+        horizontal ? "h-11" : "w-11 flex-col",
       )}
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}
-      orientation={props.horizontal ? "horizontal" : "vertical"}
+      orientation={horizontal ? "horizontal" : "vertical"}
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-        if (event.key === (props.horizontal ? "ArrowUp" : "ArrowRight")) {
+        if (event.key === (horizontal ? "ArrowUp" : "ArrowRight")) {
           event.preventDefault();
           props.onFocusSearch();
           return;
@@ -182,16 +180,19 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         <div
           data-glide-scope
           className={cn(
-            "relative isolate flex gap-1 p-1 in-data-[composer-model-picker]:gap-0.5",
-            props.horizontal ? "w-max min-w-full" : "min-h-full flex-col",
+            "relative isolate flex",
+            horizontal ? "w-max min-w-full p-1" : "min-h-full flex-col px-1",
           )}
         >
           <GlideThumb
-            axis={props.horizontal ? "x" : "y"}
+            axis={horizontal ? "x" : "y"}
             className="rounded-md bg-foreground/10 forced-colors:outline-2"
           />
           <div
-            className="relative w-(--picker-row,--spacing(9)) shrink-0"
+            className={cn(
+              "relative flex shrink-0 items-center border-border/70",
+              horizontal ? "border-e pe-1" : "h-(--picker-header,calc(--spacing(11)+1px)) border-b",
+            )}
             data-model-picker-provider="favorites"
           >
             <Tooltip>
@@ -222,37 +223,34 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
           </div>
           <div
             className={cn(
-              "border-border/70",
-              props.horizontal
-                ? "border-s"
-                : "border-b in-data-[composer-model-picker]:mb-2 in-data-[composer-model-picker]:-translate-y-px",
+              "flex gap-(--picker-gap,--spacing(1))",
+              horizontal ? "ps-1" : "flex-col py-(--picker-inset,--spacing(1))",
             )}
-            aria-hidden="true"
-          />
-
-          {props.instanceEntries.map((entry) => (
-            <ModelPickerSidebarItem
-              key={entry.instanceId}
-              entry={entry}
-              instanceEntries={props.instanceEntries}
-              badgeText={props.badgeTextByInstanceId.get(entry.instanceId)}
-              selected={props.selectedInstanceId === entry.instanceId}
-              hovered={hoveredInstanceId === entry.instanceId}
-              disabledInstanceIds={props.disabledInstanceIds}
-              selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
-              getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
-              messageResolver={m}
-              onSelectInstance={props.onSelectInstance}
-              setHoveredInstanceId={setHoveredInstanceId}
-            />
-          ))}
+          >
+            {props.instanceEntries.map((entry) => (
+              <ModelPickerSidebarItem
+                key={entry.instanceId}
+                entry={entry}
+                instanceEntries={props.instanceEntries}
+                badgeText={props.badgeTextByInstanceId.get(entry.instanceId)}
+                selected={props.selectedInstanceId === entry.instanceId}
+                hovered={hoveredInstanceId === entry.instanceId}
+                disabledInstanceIds={props.disabledInstanceIds}
+                selectableUnavailableInstanceIds={props.selectableUnavailableInstanceIds}
+                getDisabledInstanceTooltip={props.getDisabledInstanceTooltip}
+                messageResolver={m}
+                onSelectInstance={props.onSelectInstance}
+                setHoveredInstanceId={setHoveredInstanceId}
+              />
+            ))}
+          </div>
         </div>
       </div>
       {props.onAddProvider ? (
         <div
           className={cn(
             "shrink-0 p-1",
-            props.horizontal ? "w-10 ps-0" : "pt-0 in-data-[composer-model-picker]:pb-2.75",
+            horizontal ? "ps-0" : "pt-0 pb-(--picker-inset,--spacing(1))",
           )}
         >
           <Tooltip>

@@ -30,7 +30,7 @@ import { Switch } from "../ui/switch";
 import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
-import { effortColor, EffortGlyph, FastBolt, effortChoices } from "./EffortGlyph";
+import { effortChoices, effortColor, EffortGlyph, effortTextColor, FastBolt } from "./EffortGlyph";
 import { GlideThumb } from "./GlideThumb";
 import {
   type TraitsSelection,
@@ -126,7 +126,7 @@ export function describeComposerEffort(
         {word ? (
           <span
             data-composer-control-label
-            className={cn("max-w-24 truncate", effortColor(effort?.value))}
+            className={cn("max-w-24 truncate", effort && effortTextColor(effort.value))}
           >
             {word}
           </span>
@@ -164,40 +164,31 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
   const step = event.key === "ArrowUp" || event.key === "ArrowDown";
   const jump = event.key === "Home" || event.key === "End";
   if (!step && !jump && (event.key.length !== 1 || event.key.trim() === "")) return;
+  // Up and Down cross into the other options. Home, End and typeahead stay within levels.
+  const rows = Array.from(
+    scope.querySelectorAll<HTMLElement>(
+      step ? "[data-effort-row]:not(:disabled)" : "[data-effort-level]:not(:disabled)",
+    ),
+  );
   const active = scope.ownerDocument.activeElement;
-  if (step) {
-    const rows = Array.from(
-      scope.querySelectorAll<HTMLElement>("[data-effort-row]:not(:disabled)"),
-    );
-    const index = rows.findIndex((row) => row === active);
+  const index = rows.findIndex((row) => row === active);
+  if (step || jump) {
     if (index < 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const next = rows[index + (event.key === "ArrowDown" ? 1 : -1)];
+    const next = jump
+      ? rows.at(event.key === "Home" ? 0 : -1)
+      : rows[index + (event.key === "ArrowDown" ? 1 : -1)];
     next?.focus();
     if (active?.hasAttribute("data-effort-level") && next?.hasAttribute("data-effort-level")) {
       next.click();
     }
     return;
   }
-  const levels = Array.from(
-    scope.querySelectorAll<HTMLButtonElement>("[data-effort-level]:not(:disabled)"),
-  );
-  const index = levels.findIndex((level) => level === active);
-  if (jump) {
-    if (index < 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const next = levels.at(event.key === "Home" ? 0 : -1);
-    next?.focus();
-    next?.click();
-    return;
-  }
   // The typed letter goes first, so a translated level is found by its own first letter.
+  const ordered = [...rows.slice(index + 1), ...rows.slice(0, index + 1)];
   const nextLevel = (key: string) =>
-    [...levels.slice(index + 1), ...levels.slice(0, index + 1)].find((level) =>
-      level.dataset.effortLevel?.toLowerCase().startsWith(key.toLowerCase()),
-    );
+    ordered.find((level) => level.dataset.effortLevel?.toLowerCase().startsWith(key.toLowerCase()));
   const next =
     nextLevel(event.key) ?? nextLevel(surfaceShortcutKey(event.nativeEvent) ?? event.key);
   if (!next) return;
@@ -263,8 +254,7 @@ function EffortLevels({ effort }: { effort: ReturnType<typeof effortControl> }) 
   const { choices, value, glyphs, locked } = effort;
   // An "Ultrathink:" prefix selects a level the list does not offer.
   const selectedIndex = choices.findIndex((choice) => choice.id === value);
-  const tone =
-    (glyphs?.get(value)?.kind === "bars" ? effortColor(value) : undefined) ?? "text-info";
+  const tone = effortColor(value) ?? "text-info";
   const defaultLabel = gt({ context: "marks the default option" })`Default`;
   return (
     <>
@@ -278,7 +268,7 @@ function EffortLevels({ effort }: { effort: ReturnType<typeof effortControl> }) 
         aria-label={effort.label}
         aria-orientation="vertical"
         data-glide-scope
-        className="relative isolate flex shrink-0 flex-col gap-0.5"
+        className="relative isolate flex shrink-0 flex-col gap-(--picker-gap)"
       >
         <GlideThumb className={cn("rounded-md bg-current/12", tone)} />
         {choices.map((choice, index) => {
@@ -506,7 +496,7 @@ export function ComposerModelOptions({ options }: { options: ModelOptions | null
   const count = options?.traits.modelIsUnavailable ? 0 : (options?.effort?.choices.length ?? 0);
   return (
     <>
-      <div className="mx-2 box-content flex h-10.5 shrink-0 -translate-y-px items-center justify-between gap-1 border-b border-border/70 px-2 text-xs text-muted-foreground">
+      <div className="mx-2 flex h-(--picker-header) shrink-0 items-center justify-between gap-1 border-b border-border/70 px-2 text-xs text-muted-foreground">
         <span dir="auto" className="truncate font-medium">
           {!options?.effort && options?.others.length
             ? gt({ context: "heading for model options" })`Options`
@@ -519,7 +509,7 @@ export function ComposerModelOptions({ options }: { options: ModelOptions | null
         ) : null}
       </div>
       <div
-        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 py-2.5 motion-safe:animate-step-in @max-[9rem]/effort:px-1"
+        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 py-(--picker-inset) motion-safe:animate-step-in @max-[9rem]/effort:px-1"
         // Capture, so Up and Down on an option row move rows instead of opening its menu.
         onKeyDownCapture={moveBetweenRows}
       >

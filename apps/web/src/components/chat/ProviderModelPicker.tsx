@@ -227,8 +227,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       return;
     }
     // The new model's levels render on commit.
-    const view = popupRef.current?.ownerDocument.defaultView ?? window;
-    view.requestAnimationFrame(() => focusEffort("levels"));
+    popup?.ownerDocument.defaultView?.requestAnimationFrame(() => focusEffort("levels"));
   };
 
   const shortcutLabel = props.keybindings
@@ -477,9 +476,14 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       >
         {composer ? (
           <div className="flex max-h-(--available-height) w-128 max-w-[calc(var(--available-width)-2px)] flex-col">
+            {/* Match the search field's 10.5 spacing units plus its divider. Leave room for seven levels. */}
             <div
               data-composer-model-picker
-              className="flex h-82 min-h-0 [--picker-row:--spacing(9)]"
+              className={cn(
+                "flex min-h-0 [--picker-row:--spacing(9)] [--picker-gap:--spacing(0.5)]",
+                "[--picker-header:calc(--spacing(10.5)+1px)] [--picker-inset:--spacing(2.5)]",
+                "h-[calc(var(--picker-header)+2*var(--picker-inset)+7*var(--picker-row)+6*var(--picker-gap))]",
+              )}
             >
               {picker}
               <div
