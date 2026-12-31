@@ -1989,10 +1989,6 @@ html.electron {
     & body {
       background-color: transparent !important;
     }
-
-    & [data-slot="sidebar-inner"] {
-      background-color: color-mix(in srgb, var(--sidebar) 45%, transparent);
-    }
   }
 }
 
