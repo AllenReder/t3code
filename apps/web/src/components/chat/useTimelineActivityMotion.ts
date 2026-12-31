@@ -36,23 +36,17 @@ export function useTimelineActivityMotion(
   } | null>(null);
   const animations = useRef(new Map<HTMLElement, Animation>());
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cancel outstanding animations when the list unmounts.
-  useLayoutEffect(() => {
-    const running = animations.current;
-    return () => {
-      for (const animation of running.values()) animation.cancel();
-      running.clear();
-    };
-  }, []);
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Compare the visible row positions across LegendList's layout commit.
   useLayoutEffect(() => {
-    const before = previous.current;
-    if (!enabled || before?.threadKey !== threadKey) {
-      for (const animation of animations.current.values()) animation.cancel();
-      animations.current.clear();
+    const running = animations.current;
+    const before = enabled && previous.current?.threadKey === threadKey ? previous.current : null;
+    if (!before) {
+      for (const animation of running.values()) animation.cancel();
+      running.clear();
+    }
+    if (!enabled) {
       previous.current = null;
-      if (!enabled) return;
+      return;
     }
     const activity = new Map<string, string>();
     for (const row of rows.slice(-10)) {
@@ -60,7 +54,7 @@ export function useTimelineActivityMotion(
       if (key !== undefined) activity.set(row.id, key);
     }
     previous.current = { activity, working, threadKey };
-    if (!before || before.threadKey !== threadKey) return;
+    if (!before) return;
     const changed = new Set<string>();
     for (const [id, key] of activity) {
       if (before.activity.get(id) !== key) changed.add(id);
@@ -94,7 +88,6 @@ export function useTimelineActivityMotion(
           element.querySelector<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowId !== id
         )
           continue;
-        const running = animations.current;
         if (running.has(element)) continue;
         const row = rows[index];
         const existingGroup =

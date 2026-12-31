@@ -266,7 +266,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     const current = readFollow();
     return (
       resolveTimelineIsAtEnd(legendListRef.current?.getState()) ??
-      (current.mode === "following" || current.atEnd)
+      (current.mode !== "released" || current.atEnd)
     );
   };
   const visitScrollRef = useRef<VisitScrollState | null>(null);
@@ -453,6 +453,12 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     if (releases) releaseFollowForNavigation();
   };
   const handleNavigationStable = useStableCallback(handleNavigation);
+  const handleSelectionChange = useStableCallback((selecting: boolean) => {
+    const { before } = followStore.dispatch(visit, { type: selecting ? "selected" : "deselected" });
+    if (!selecting || before.mode !== "following") return;
+    viewportRef.current?.followReleased();
+    legendListRef.current?.cancelScroll();
+  });
   /**
    * Attached by the timeline's list ref callback, so follow hears the
    * viewport's navigation exactly as long as the scroll node exists.
@@ -460,6 +466,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   const attachTimelineViewport = (viewport: TimelineViewport) => {
     viewportRef.current = viewport;
     const unsubscribe = viewport.subscribe(handleNavigationStable);
+    const stopSelection = viewport.onSelectionChange(handleSelectionChange);
     const controller = createPageScrollController({
       getContainer: () => viewport.scrollNode,
       getScrollPaddingBottomPx: followStore.readComposerOverlayHeight,
@@ -468,6 +475,7 @@ export function useTimelineFollow(input: TimelineFollowInput) {
     pageScrollControllerRef.current = controller;
     return () => {
       unsubscribe();
+      stopSelection();
       controller.dispose();
       cancelBoundaryScroll();
       if (pageScrollControllerRef.current === controller) pageScrollControllerRef.current = null;
@@ -571,23 +579,30 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   };
   const onTimelineFooterGrowStable = useStableCallback(onTimelineFooterGrow);
 
-  const onIsAtEndChange = (isAtEnd: boolean, resumeFollow = false) => {
+  const onIsAtEndChange = (isAtEnd: boolean, returned = false) => {
     const scroll = visitScroll();
     if (!isAtEnd && readFollow().mode === "following") {
       scroll.showScrollDebouncer.cancel();
       setShowScrollToBottom(false);
       return;
     }
-    const { before, after } = followStore.dispatch(visit, {
-      type: !isAtEnd ? "leftEnd" : resumeFollow ? "followEnd" : "reachedEnd",
-    });
+    const { before, after } = followStore.dispatch(
+      visit,
+      isAtEnd
+        ? {
+            type: "reachedEnd",
+            returned,
+            selecting: viewportRef.current?.hasSelection() ?? false,
+          }
+        : { type: "leftEnd" },
+    );
     if (after === before) return;
-    if (after.mode === "following") {
+    if (after.mode === "released") {
+      scroll.showScrollDebouncer.maybeExecute();
+    } else {
       setTimelineAnchor(releaseChatTimelineAnchor);
       scroll.showScrollDebouncer.cancel();
       setShowScrollToBottom(false);
-    } else {
-      scroll.showScrollDebouncer.maybeExecute();
     }
   };
   const onIsAtEndChangeStable = useStableCallback(onIsAtEndChange);

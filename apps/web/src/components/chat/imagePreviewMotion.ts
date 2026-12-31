@@ -1,8 +1,12 @@
-export function imageOrigin(image: HTMLImageElement | null) {
-  return image ? { image, src: image.currentSrc } : undefined;
+/** The thumbnail a preview opened from. A recycled row reuses the element for another `src`. */
+export interface ImageOrigin {
+  readonly image: HTMLImageElement;
+  readonly src: string;
 }
 
-type ImageOrigin = ReturnType<typeof imageOrigin>;
+export function imageOrigin(image: HTMLImageElement | null | undefined): ImageOrigin | undefined {
+  return image ? { image, src: image.currentSrc } : undefined;
+}
 
 function visibleThumbnail(image: HTMLImageElement, rect: DOMRect, view: Window) {
   if (image.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false)
@@ -29,7 +33,7 @@ function visibleThumbnail(image: HTMLImageElement, rect: DOMRect, view: Window) 
   return right > left && bottom > top;
 }
 
-function thumbnailFrame(frame: HTMLElement, origin: ImageOrigin) {
+function thumbnailFrame(frame: HTMLElement, origin: ImageOrigin | undefined) {
   const view = frame.ownerDocument.defaultView;
   if (!origin) return;
   const { image } = origin;
@@ -84,23 +88,34 @@ function thumbnailFrame(frame: HTMLElement, origin: ImageOrigin) {
 const expanded = { transform: "none", clipPath: "inset(-48px -48px round 8px)" };
 const easing = "cubic-bezier(.22,.75,.2,1)";
 
-function openImageFromThumbnail(frame: HTMLElement, origin: ImageOrigin) {
-  const start = thumbnailFrame(frame, origin);
-  if (!start) return;
+function openImageFromThumbnail(frame: HTMLElement, origin: ImageOrigin | undefined) {
+  const timing = { duration: 290, easing };
   const dialog = frame.closest('[data-slot="media-dialog-popup"]');
-  for (const control of dialog?.querySelectorAll("[data-preview-control]") ?? []) {
-    control.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: 155,
-      delay: 65,
-      fill: "backwards",
-    });
+  // An image that loads late finds the dialog and its controls already shown.
+  const dialogOpening = Boolean(dialog?.getAnimations().length);
+  // The photo travels instead of the dialog's own zoom, which would also skew the measurement.
+  const still = { scale: 1, opacity: 1 };
+  const steadyDialog = dialog?.animate([still, still], timing);
+  const start = thumbnailFrame(frame, origin);
+  if (!start) {
+    steadyDialog?.cancel();
+    return;
   }
-  return frame.animate([start.frame, expanded], { duration: 290, easing });
+  if (dialogOpening) {
+    for (const control of dialog?.querySelectorAll("[data-preview-control]") ?? []) {
+      control.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 155,
+        delay: 65,
+        fill: "backwards",
+      });
+    }
+  }
+  return frame.animate([start.frame, expanded], timing);
 }
 
 function closeImageToThumbnail(
   frame: HTMLElement,
-  origin: ImageOrigin,
+  origin: ImageOrigin | undefined,
   opening: Animation | undefined,
 ) {
   const view = frame.ownerDocument.defaultView;
@@ -139,12 +154,13 @@ export function createImagePreviewMotion() {
   let opening: Animation | undefined;
   let closing: Animation | undefined;
   return {
-    ready(element: HTMLElement, origin: ImageOrigin) {
+    /** Only the image the preview opened with travels; later ones in the gallery just appear. */
+    ready(element: HTMLElement, origin: ImageOrigin | undefined) {
       if (!frame) opening = openImageFromThumbnail(element, origin);
       frame = element;
     },
     isClosing: () => Boolean(closing),
-    close(origin: ImageOrigin, finish: () => void) {
+    close(origin: ImageOrigin | undefined, finish: () => void) {
       if (closing) return;
       if (frame?.isConnected) closing = closeImageToThumbnail(frame, origin, opening);
       if (!closing) return finish();

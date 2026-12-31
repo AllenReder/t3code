@@ -15,7 +15,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { imageOrigin } from "./imagePreviewMotion";
+import { imageOrigin, type ImageOrigin } from "./imagePreviewMotion";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
@@ -23,7 +23,8 @@ import { isHeicImageFile } from "../../lib/imageCompression";
 import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverlay";
 
 export interface ExpandedImageItem {
-  thumbnail?: ReturnType<typeof imageOrigin>;
+  /** Where the preview grows from and shrinks back to. */
+  thumbnail?: ImageOrigin | undefined;
   src: string | null;
   name: string;
   mimeType?: string;
@@ -179,6 +180,7 @@ export function buildExpandedImagePreview(
   }: {
     onCopySnapshot?: (id: string) => Promise<void>;
     onSaveImageEdit?: (id: string, file: File) => Promise<EditedImage | null>;
+    /** The clicked thumbnail; its `data-image-gallery` holds the others by `data-preview-id`. */
     opener?: HTMLElement;
   } = {},
 ): ExpandedImagePreview | null {
@@ -224,19 +226,14 @@ export function buildExpandedImagePreview(
   if (selectedIndex < 0) {
     return null;
   }
-  const thumbnails = new Map<string, HTMLImageElement | null>();
-  if (opener) {
-    thumbnails.set(selectedImageId, opener.querySelector("img"));
-    for (const button of opener
-      .closest("[data-image-gallery]")
-      ?.querySelectorAll<HTMLElement>("[data-preview-id]") ?? []) {
-      if (button.dataset.previewId)
-        thumbnails.set(button.dataset.previewId, button.querySelector("img"));
-    }
-  }
+  const gallery = opener?.closest("[data-image-gallery]");
+  const thumbnailButton = (id: string) =>
+    id === selectedImageId
+      ? opener
+      : gallery?.querySelector(`[data-preview-id="${CSS.escape(id)}"]`);
   return {
     images: previewableImages.map((image) => ({
-      thumbnail: imageOrigin(thumbnails.get(image.id) ?? null),
+      thumbnail: imageOrigin(thumbnailButton(image.id)?.querySelector("img")),
       src: image.src,
       name: image.name,
       mimeType: image.mimeType,

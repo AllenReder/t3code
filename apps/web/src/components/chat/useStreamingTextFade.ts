@@ -145,7 +145,7 @@ export function useStreamingTextFade(
   useLayoutEffect(() => {
     const element = root.current;
     const view = element?.ownerDocument.defaultView;
-    if (!id || !element || !view?.CSS.highlights || !view.Highlight) return;
+    if (!id || !element || !view?.CSS.highlights) return;
     const current = createTextFade(element, view);
     fade.current = current;
     return () => {

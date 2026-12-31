@@ -2607,48 +2607,27 @@ code {
   color: var(--contrast-foreground) !important;
 }
 
-/* The photo travels independently of the dialog's default opening scale. */
-[data-slot="media-dialog-popup"][data-thumbnail-preview][data-starting-style] {
-  scale: 1;
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-slot="dialog-backdrop"]:has(+ [data-slot="dialog-viewport"] [data-thumbnail-preview]) {
-    transition: none;
-  }
-}
-
-/* Highlight pseudo-elements inherit from each other, so currentColor would
-   compound the opacity at every level of Markdown nesting. */
+/* Text appended to a streaming reply fades in through these steps, painted as highlights so the
+   Markdown DOM stays untouched. The rules sit on the marked root only: highlights inherit, so a
+   rule on every element would compound the opacity at each level of nesting. */
 @media (prefers-reduced-motion: no-preference) {
-  .chat-markdown::highlight(t3-stream-1) {
-    color: color-mix(in srgb, var(--foreground) 21%, transparent);
+  .chat-markdown[data-streaming]::highlight(t3-stream-1) {
+    color: color-mix(in srgb, var(--stream-ink, var(--foreground)) 21%, transparent);
   }
-  .chat-markdown::highlight(t3-stream-2) {
-    color: color-mix(in srgb, var(--foreground) 35%, transparent);
+  .chat-markdown[data-streaming]::highlight(t3-stream-2) {
+    color: color-mix(in srgb, var(--stream-ink, var(--foreground)) 35%, transparent);
   }
-  .chat-markdown::highlight(t3-stream-3) {
-    color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  .chat-markdown[data-streaming]::highlight(t3-stream-3) {
+    color: color-mix(in srgb, var(--stream-ink, var(--foreground)) 50%, transparent);
   }
-  .chat-markdown::highlight(t3-stream-4) {
-    color: color-mix(in srgb, var(--foreground) 64%, transparent);
+  .chat-markdown[data-streaming]::highlight(t3-stream-4) {
+    color: color-mix(in srgb, var(--stream-ink, var(--foreground)) 64%, transparent);
   }
-  .chat-markdown::highlight(t3-stream-5) {
-    color: color-mix(in srgb, var(--foreground) 76%, transparent);
+  .chat-markdown[data-streaming]::highlight(t3-stream-5) {
+    color: color-mix(in srgb, var(--stream-ink, var(--foreground)) 76%, transparent);
   }
-  .chat-markdown::highlight(t3-stream-6) {
-    color: color-mix(in srgb, var(--foreground) 86%, transparent);
-  }
-
-  .chat-markdown[data-streaming] > *,
-  .chat-markdown[data-streaming] .chat-markdown-shiki,
-  .chat-markdown[data-streaming] .chat-markdown-mermaid {
-    transition: opacity 600ms ease-out;
-
-    @starting-style {
-      opacity: 0;
-    }
+  .chat-markdown[data-streaming]::highlight(t3-stream-6) {
+    color: color-mix(in srgb, var(--stream-ink, var(--foreground)) 86%, transparent);
   }
 }
 

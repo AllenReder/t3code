@@ -329,9 +329,7 @@ function ExpandedWorkGroupEntries({
           recycleItems
           {...(initialScrollIndex ? { initialScrollIndex } : {})}
           maintainScrollAtEnd={
-            appendState.follow && !hasSelection
-              ? { animated: false, on: { dataChange: true } }
-              : false
+            appendState.follow ? { animated: false, on: { dataChange: true } } : false
           }
           maintainScrollAtEndThreshold={1 / Math.max(1, fades.viewportHeight)}
           // Measure the restored row even when an intra-row offset puts its
@@ -731,7 +729,7 @@ export function LiveWorkEntryTimelineRow({
     <button
       type="button"
       className={cn(
-        "group/live-work flex w-full max-w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        "group/live-work flex w-full max-w-full cursor-pointer rounded-md text-left [--stream-ink:var(--contrast-secondary-label)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
         thoughtLine ? "flex-col items-start" : "min-h-6 items-center",
       )}
       aria-label={

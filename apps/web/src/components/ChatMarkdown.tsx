@@ -2710,7 +2710,7 @@ function ChatMarkdown({
           "text-sm leading-relaxed text-foreground/[calc(90%+var(--appearance-contrast-boost)/10)]",
         className,
       )}
-      data-streaming={componentState.isStreaming && streamingId === undefined ? "" : undefined}
+      data-streaming={isStreaming && streamingId !== undefined ? "" : undefined}
       onCopy={handleCopy}
       onDoubleClick={selectInlineCode}
     >
