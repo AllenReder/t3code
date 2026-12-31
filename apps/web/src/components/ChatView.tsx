@@ -4875,11 +4875,21 @@ export default function ChatView(props: ChatViewProps) {
                   onAddProjectScript={saveProjectScriptStable}
                   onUpdateProjectScript={updateProjectScriptStable}
                   onDeleteProjectScript={deleteProjectScriptStable}
+                  context={
+                    activeContextWindow
+                      ? {
+                          providerInstanceId:
+                            activeProviderThread?.providerInstanceId ??
+                            conversationProviderStatus?.instanceId ??
+                            null,
+                          usage: activeContextWindow,
+                        }
+                      : null
+                  }
                   usage={{
                     providerInstanceId: activeProviderInstanceId,
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
-                    contextWindow: activeContextWindow,
                   }}
                   taskList={detailsTaskList}
                 />
