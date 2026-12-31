@@ -153,7 +153,7 @@ export const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
-  const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
+  const windowChrome = new WeakMap<Electron.BrowserWindow, "vibrancy" | "titleBarOverlay">();
 
   const listWindows = Effect.try({
     try: () => Electron.BrowserWindow.getAllWindows(),
@@ -260,9 +260,8 @@ export const make = Effect.gen(function* () {
         try: () => {
           const window = new Electron.BrowserWindow(options);
           if (behavior?.auxiliary === true) auxiliaryWindows.add(window);
-          if (options.titleBarOverlay !== undefined && options.titleBarOverlay !== false) {
-            titleBarOverlayWindows.add(window);
-          }
+          if (options.vibrancy) windowChrome.set(window, "vibrancy");
+          else if (options.titleBarOverlay) windowChrome.set(window, "titleBarOverlay");
           return window;
         },
         catch: (cause) => new ElectronWindowCreateError({ options: diagnosticOptions, cause }),
@@ -415,10 +414,10 @@ export const make = Effect.gen(function* () {
     ) {
       const windows = yield* listWindows;
       for (const window of windows) {
-        if (yield* isWindowDestroyed(window)) {
-          continue;
-        }
-        yield* sync(window, { titleBarOverlay: titleBarOverlayWindows.has(window) });
+        const chrome = windowChrome.get(window);
+        // macOS updates the material itself. A solid theme color would cover it.
+        if (chrome === "vibrancy" || (yield* isWindowDestroyed(window))) continue;
+        yield* sync(window, { titleBarOverlay: chrome === "titleBarOverlay" });
       }
     }),
   });

@@ -124,7 +124,6 @@ function makeFakeBrowserWindow() {
   const window = {
     close: vi.fn(),
     focus: vi.fn(),
-    getBackgroundColor: vi.fn(() => "#000000"),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     getNormalBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
     hide: vi.fn(),
@@ -272,10 +271,6 @@ function layerTest(input: {
   readonly focusedWindow?: Electron.BrowserWindow;
   readonly fallbackWindow?: Electron.BrowserWindow;
   readonly platform?: NodeJS.Platform;
-  readonly appearanceWindows?: ReadonlyArray<{
-    readonly window: Electron.BrowserWindow;
-    readonly titleBarOverlay: boolean;
-  }>;
   readonly primaryPasteEnabled?: boolean;
   readonly previewPasskeyBridgeEnabled?: boolean;
 }) {
@@ -340,14 +335,7 @@ function layerTest(input: {
     reveal: (window) => Effect.sync(() => input.onReveal?.(window)),
     sendAll: () => Effect.void,
     destroyAll: input.destroyAll ?? Effect.void,
-    syncAllAppearance: (sync) =>
-      input.appearanceWindows === undefined
-        ? sync(input.window, { titleBarOverlay: true })
-        : Effect.forEach(
-            input.appearanceWindows,
-            ({ window, titleBarOverlay }) => sync(window, { titleBarOverlay }),
-            { discard: true },
-          ),
+    syncAllAppearance: (sync) => sync(input.window, { titleBarOverlay: true }),
   } satisfies ElectronWindow.ElectronWindow["Service"]);
 
   return DesktopWindow.layer.pipe(

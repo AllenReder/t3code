@@ -533,7 +533,7 @@ export const make = Effect.gen(function* () {
   // process and state. One IPC call from the app's top frame buys one window with that name.
   const allowedThreadPopoutNames = new Set<string>();
   const threadPopouts = new Map<string, Electron.BrowserWindow>();
-  // The theme as of the last sync, for the title bar of a pop-out opened after it.
+  // Pop-outs opened between theme updates use the last synced appearance.
   let shouldUseDarkColors = false;
 
   const dismissConnectingSplash = Effect.gen(function* () {
@@ -612,8 +612,14 @@ export const make = Effect.gen(function* () {
       minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
       show: false,
       autoHideMenuBar: true,
-      ...(environment.platform === "darwin" ? { disableAutoHideCursor: true } : {}),
-      backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+      ...(environment.platform === "darwin"
+        ? {
+            disableAutoHideCursor: true,
+            vibrancy: "sidebar",
+            visualEffectState: "active",
+            backgroundColor: "#00000000",
+          }
+        : { backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors) }),
       ...iconOption,
       title: environment.displayName,
       ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
@@ -910,7 +916,7 @@ export const make = Effect.gen(function* () {
           minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
           minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
           autoHideMenuBar: true,
-          backgroundColor: window.getBackgroundColor(),
+          backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
           ...iconOption,
           // The chat draws its own header, like the main window.
           ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),

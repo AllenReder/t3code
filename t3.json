@@ -13,6 +13,11 @@
       "command": "node scripts/setup-worktree.ts",
       "icon": "configure",
       "runOnWorktreeCreate": true
+    },
+    {
+      "name": "Update Personal",
+      "command": "vp run personal:update",
+      "icon": "build"
     }
   ]
 }

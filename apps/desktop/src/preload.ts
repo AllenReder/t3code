@@ -48,16 +48,20 @@ try {
 // oxlint-disable-next-line t3code/no-global-process-runtime -- Electron exposes the client platform in its sandboxed preload process.
 const clientPlatform = process.platform;
 
-if (clientPlatform === "darwin") {
+function initializeMacWindowChrome() {
+  const root = document.documentElement;
+  root.setAttribute("data-vibrant-sidebar", "");
+
   // Native buttons ignore Chromium zoom; reserve native points even after reload.
   const syncWindowControlInset = () => {
-    document.documentElement.style.setProperty(
-      "--desktop-window-controls-inset",
-      `${90 / webFrame.getZoomFactor()}px`,
-    );
+    root.style.setProperty("--desktop-window-controls-inset", `${90 / webFrame.getZoomFactor()}px`);
   };
-  window.addEventListener("DOMContentLoaded", syncWindowControlInset, { once: true });
+  syncWindowControlInset();
   window.addEventListener("resize", syncWindowControlInset);
+}
+
+if (clientPlatform === "darwin") {
+  window.addEventListener("DOMContentLoaded", initializeMacWindowChrome, { once: true });
 }
 
 const syncHtmlFullscreen = () => {

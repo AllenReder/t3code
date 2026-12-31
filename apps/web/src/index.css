@@ -1982,6 +1982,20 @@ html.electron {
   overscroll-behavior-y: contain;
 }
 
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  html[data-vibrant-sidebar]:has([data-slot="sidebar-inner"]) {
+    /* Theme sync writes inline chrome colors on both layers. */
+    &,
+    & body {
+      background-color: transparent !important;
+    }
+
+    & [data-slot="sidebar-inner"] {
+      background-color: color-mix(in srgb, var(--sidebar) 45%, transparent);
+    }
+  }
+}
+
 body {
   height: 100%;
   overflow: hidden;
