@@ -1,6 +1,7 @@
 import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
 import { type M, mSource, msg } from "gt-react";
 
+import { growMenu, shrinkMenu } from "./contextMenuMotion";
 import { trackSafePolygon, type SafePolygonSide } from "./lib/safePolygon";
 import { focusedThreadPopout } from "./threadPopoutStore";
 
@@ -229,6 +230,7 @@ function clampMenuPosition(
   const top = Math.min(Math.max(4, preferredTop), Math.max(4, view.innerHeight - rect.height - 4));
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
+  return { left, top };
 }
 
 function isNodeWithinMenuStack(target: EventTarget | null, menuStack: readonly HTMLDivElement[]) {
@@ -336,7 +338,7 @@ export function showContextMenuFallback<T extends string>(
       const shouldRestoreFocus =
         restoreFocus && isNodeWithinMenuStack(ownerDocument.activeElement, menuStack);
       for (const menu of menuStack) {
-        menu.remove();
+        shrinkMenu(menu);
       }
       if (shouldRestoreFocus && previouslyFocusedElement?.isConnected) {
         previouslyFocusedElement.focus({ preventScroll: true });
@@ -444,24 +446,26 @@ export function showContextMenuFallback<T extends string>(
       }
       while (menuStack.length > level) {
         submenuTriggerStack.pop()?.setAttribute("aria-expanded", "false");
-        menuStack.pop()?.remove();
+        const menu = menuStack.pop();
+        if (menu) shrinkMenu(menu);
       }
     };
 
     const openMenu = (
       entries: readonly ContextMenuItem<T>[],
-      preferredLeft: number,
-      preferredTop: number,
       level: number,
       parentTrigger?: HTMLButtonElement,
     ) => {
       closeMenusFromLevel(level);
+      const triggerRect = parentTrigger?.getBoundingClientRect();
+      const preferredLeft = triggerRect ? triggerRect.right + 4 : (position?.x ?? 0);
+      const preferredTop = triggerRect?.top ?? position?.y ?? 0;
 
       const menu = document.createElement("div");
       menu.className =
-        "dropdown-glass fixed z-[10000] min-w-32 max-w-sm overflow-hidden rounded-lg bg-clip-padding text-popover-foreground outline-none [-webkit-app-region:no-drag]";
+        "fixed z-[10000] min-w-32 max-w-sm rounded-lg text-popover-foreground outline-none [-webkit-app-region:no-drag]";
       menu.style.cssText =
-        "position:fixed;z-index:10000;min-width:8rem;max-width:min(24rem, calc(100vw - 0.5rem));overflow:hidden;border-radius:var(--radius-lg);background-clip:padding-box;color:var(--contrast-popover-foreground);outline:none;pointer-events:auto;";
+        "position:fixed;z-index:10000;min-width:8rem;max-width:min(24rem, calc(100vw - 0.5rem));padding:1px;border-radius:var(--radius-lg);color:var(--contrast-popover-foreground);outline:none;pointer-events:auto;";
       if (level === 0 && minWidth !== undefined) {
         menu.style.minWidth = `min(${minWidth}px, calc(100vw - 0.5rem))`;
       }
@@ -478,9 +482,15 @@ export function showContextMenuFallback<T extends string>(
       );
       menu.tabIndex = -1;
 
+      const surface = document.createElement("div");
+      surface.className =
+        "dropdown-glass pointer-events-none absolute inset-0 rounded-[inherit] bg-clip-padding";
+      surface.setAttribute("aria-hidden", "true");
+      menu.appendChild(surface);
+
       const inner = document.createElement("div");
       inner.className =
-        "max-h-[calc(100vh-0.5rem)] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden p-1";
+        "relative max-h-[calc(100vh-0.5rem)] min-w-0 max-w-sm overflow-y-auto overflow-x-hidden rounded-[inherit] p-1";
       inner.style.cssText =
         "max-height:calc(100vh - 0.5rem);min-width:0;max-width:24rem;overflow-x:hidden;overflow-y:auto;padding:0.25rem;";
 
@@ -609,10 +619,7 @@ export function showContextMenuFallback<T extends string>(
           };
           const openSubmenu = (focusFirstItem = false) => {
             if (submenuTriggerStack[level + 1] !== button || !menuStack[level + 1]) {
-              const rect = button.getBoundingClientRect();
-              const nextLeft = rect.right + 4;
-              const nextTop = rect.top;
-              openMenu(item.children!, nextLeft, nextTop, level + 1, button);
+              openMenu(item.children!, level + 1, button);
               button.setAttribute("aria-expanded", "true");
             }
 
@@ -763,25 +770,31 @@ export function showContextMenuFallback<T extends string>(
       menuStack[level] = menu;
       submenuTriggerStack[level] = parentTrigger;
 
-      requestAnimationFrame(() => {
-        if (!parentTrigger) {
-          clampMenuPosition(menu, preferredLeft, preferredTop, view);
-          return;
-        }
-        // A fixed menu near the right edge shrinks to the space left; measure its real width.
-        menu.style.width = "max-content";
-        const { width } = menu.getBoundingClientRect();
-        const roomLeft = parentTrigger.getBoundingClientRect().left - 4;
-        const roomRight = view.innerWidth - preferredLeft;
-        const flipLeft = width > roomRight && roomLeft > roomRight;
-        clampMenuPosition(menu, flipLeft ? roomLeft - width : preferredLeft, preferredTop, view);
-      });
+      if (!triggerRect) {
+        const { left, top } = clampMenuPosition(menu, preferredLeft, preferredTop, view);
+        growMenu(menu, surface, inner, { x: preferredLeft - left, y: preferredTop - top }, 0.68);
+        return;
+      }
+      // A fixed menu near the right edge shrinks to the space left; measure its real width.
+      menu.style.width = "max-content";
+      const { width } = menu.getBoundingClientRect();
+      const roomLeft = triggerRect.left - 4;
+      const roomRight = view.innerWidth - preferredLeft;
+      const flipLeft = width > roomRight && roomLeft > roomRight;
+      const { top } = clampMenuPosition(
+        menu,
+        flipLeft ? roomLeft - width : preferredLeft,
+        preferredTop,
+        view,
+      );
+      const originY = triggerRect.top + triggerRect.height / 2 - top;
+      growMenu(menu, surface, inner, { x: flipLeft ? width : 0, y: originY }, 0.8);
     };
 
     ownerDocument.addEventListener("keydown", onKeyDown, true);
     ownerDocument.addEventListener("pointerdown", onPointerDown, true);
     ownerDocument.addEventListener("contextmenu", onContextMenu, true);
-    openMenu(items, position?.x ?? 0, position?.y ?? 0, 0);
+    openMenu(items, 0);
     menuButton?.setAttribute("aria-expanded", "true");
     activeContextMenuDismiss = dismiss;
     // A keyboard-opened menu starts on its first action, a pointer-opened one on the menu itself.

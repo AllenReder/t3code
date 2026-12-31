@@ -71,3 +71,31 @@ it("activates the focused action with Space or Enter", async () => {
   press("Enter");
   await expect(second).resolves.toBe("rename");
 });
+
+it("keeps Enter on Archive when the pointer arrives during opening", async () => {
+  using _fixture = setup();
+  const result = showContextMenuFallback(
+    [
+      { id: "rename", label: "Rename" },
+      { id: "archive", label: "Archive" },
+      { id: "delete", label: "Delete" },
+    ],
+    { x: 40, y: 40 },
+    "keyboard",
+  );
+  const menu = document.querySelector<HTMLElement>('[data-context-menu="true"]')!;
+  const opening = menu.getAnimations({ subtree: true });
+  for (const animation of opening) animation.finish();
+  const archive = menu.querySelectorAll("button")[1]!.getBoundingClientRect();
+
+  // Move to Archive's final center on the first frame, then hold the pointer still.
+  for (const animation of opening) animation.currentTime = 0;
+  const hit = document.elementFromPoint(
+    archive.left + archive.width / 2,
+    archive.top + archive.height / 2,
+  );
+  hit?.closest("button")?.dispatchEvent(new MouseEvent("mouseenter"));
+  for (const animation of opening) animation.finish();
+  press("Enter");
+  await expect(result).resolves.toBe("archive");
+});

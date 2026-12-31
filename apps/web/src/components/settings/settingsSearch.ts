@@ -392,6 +392,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("transparent transparency solid menus dialogs composer")],
   },
   {
+    id: "context-menu-style",
+    title: msg("Right-click menus"),
+    to: "/settings/appearance",
+    searchTerms: [msg("context menu native system macos popup")],
+    desktopOnly: true,
+  },
+  {
     id: "diff-color-scheme",
     title: msg("Diff colors"),
     to: "/settings/diffs",
