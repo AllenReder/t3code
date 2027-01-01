@@ -90,7 +90,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="ml-[var(--workspace-titlebar-content-left)] hidden shrink-0 md:flex">
+        <div className="ml-[var(--workspace-titlebar-home-left)] hidden shrink-0 md:flex">
           <Button
             render={
               <Link
@@ -149,7 +149,7 @@ export function SidebarHeaderWidthProbe({
       className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2">
+      <div className="ml-[var(--workspace-titlebar-home-left)] flex gap-2">
         <div className="size-(--workspace-titlebar-control-size)" />
         {isElectron ? (
           <div className="w-[calc(2*var(--workspace-titlebar-control-size)+var(--workspace-titlebar-control-gap))]" />

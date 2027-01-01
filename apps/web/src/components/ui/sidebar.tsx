@@ -263,8 +263,12 @@ function SidebarProvider({
             {
               "--sidebar-width": SIDEBAR_WIDTH,
               "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
+              "--workspace-sidebar-trigger-right":
+                "calc(var(--workspace-controls-left) + var(--workspace-titlebar-control-size))",
+              "--workspace-titlebar-home-left":
+                "calc(var(--workspace-sidebar-trigger-right) + var(--workspace-titlebar-control-gap))",
               "--workspace-titlebar-content-left":
-                "calc(var(--workspace-controls-left) + var(--workspace-titlebar-control-size) + var(--workspace-titlebar-control-gap))",
+                "calc(var(--workspace-sidebar-trigger-right) + 0.75rem)",
               ...style,
             } as React.CSSProperties
           }
