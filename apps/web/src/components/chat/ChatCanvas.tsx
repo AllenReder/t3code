@@ -11,7 +11,6 @@ import {
 } from "./canvasStore";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { observeResize } from "../../lib/observeResize";
-import { usePanelAnimationSettings, usePanelPresence } from "../../panelAnimations";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 function panelWidthTransitions(element: HTMLElement) {
@@ -58,6 +57,7 @@ function measureTransitionWidths(element: HTMLElement, transitions: CSSTransitio
 export function ChatCanvas({
   store,
   threadRef,
+  detailsCardPresent,
   preview,
   composerOverlayElement,
   detailsCardTopInset = 0,
@@ -70,6 +70,8 @@ export function ChatCanvas({
   rightPanelOpen: boolean;
   /** The thread whose details card sits on the canvas; other threads' measurements are stale. */
   threadRef: ScopedThreadRef | null;
+  /** The inline card is open or still sliding out. */
+  detailsCardPresent: boolean;
   /** The thread's mini player while it renders on this canvas. */
   preview: ChatCanvasPreview | null;
   composerOverlayElement: HTMLElement | null;
@@ -196,19 +198,8 @@ export function ChatCanvas({
     detailsCardInlineOpen,
   });
   const placement = model.detailsCardPlacement;
-  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
-    usePanelAnimationSettings();
-  // Presence follows the user's toggle, not the placement: a card that leaves and regains its
-  // column during a panel transition keeps the room the chat already made for it.
-  const detailsDockPresence = usePanelPresence(
-    detailsCardInlineOpen,
-    true,
-    panelAnimationsActive,
-    threadRef && `${threadRef.environmentId}:${threadRef.threadId}`,
-    panelAnimationDurationMs,
-  );
   const detailsDock =
-    placement && detailsDockPresence.present
+    placement && detailsCardPresent
       ? detailsCardInlineOpen
         ? ("open" as const)
         : ("closing" as const)
@@ -227,7 +218,7 @@ export function ChatCanvas({
   const { layout } = context;
   const dockedDetails = detailsDock ? placement : null;
   // What makes room for the docked card scales with one progress that transitions on the chat
-  // column when data-details-open flips, so the card, its fill and the chat lane move together.
+  // column (see ChatView's data-details-open), so the card, its fill and the chat lane move together.
   const docked = dockedDetails ? model.resolveDockedLayouts() : null;
   const lerp = (closed: number, open: number) =>
     closed === open
@@ -279,7 +270,6 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
-        data-details-open={detailsCardInlineOpen || undefined}
         data-details-docked={detailsDock ?? undefined}
         data-docked-html-preview={dockedHtmlPreview ? true : undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -295,9 +285,6 @@ export function ChatCanvas({
             "--chat-details-panel-width": `${dockedDetails?.width ?? 0}px`,
             "--chat-details-dock-width":
               "calc(var(--chat-details-panel-width) * var(--chat-details-dock-progress))",
-            "--chat-details-find-inset": dockedDetails
-              ? "calc(1.5rem * var(--chat-details-dock-progress))"
-              : "0px",
             "--chat-details-dock-bottom": `${Math.round(dockedDetails ? dockedDetails.y + dockedDetails.height : 0)}px`,
             ...htmlPreviewLane,
           } as CSSProperties

@@ -6,6 +6,7 @@ import { type M, T, useGT, useMessages } from "gt-react";
 import { PanelLeftCloseIcon, PanelLeftIcon } from "lucide-react";
 import * as React from "react";
 import { cn } from "~/lib/utils";
+import { sidebarSurfaceRef } from "~/windowSurfaces";
 import { Button } from "~/components/ui/button";
 import { Input, type InputProps } from "~/components/ui/input";
 import { closeOpenPopups } from "~/components/ui/open-popups";
@@ -439,6 +440,7 @@ function Sidebar({
           {...props}
         >
           <div
+            ref={sidebarSurfaceRef}
             className="flex h-full w-full flex-col bg-sidebar surface-grain group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5"
             data-sidebar="sidebar"
             data-slot="sidebar-inner"

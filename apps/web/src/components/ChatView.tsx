@@ -213,6 +213,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { isElectron } from "../env";
+import { mainChatSurfaceRef } from "../windowSurfaces";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { formatAssistantCitationForComposer } from "../composer-logic";
 import {
@@ -2394,6 +2395,16 @@ export default function ChatView(props: ChatViewProps) {
         detailsCardInlineOpen: threadPanelInlineOpen,
       }).detailsCardMode,
   );
+  // Presence follows the user's toggle, not the placement: a card that leaves and regains its
+  // column during a panel transition keeps the room the chat already made for it.
+  const detailsCardInlineOpen = detailsCardThread !== null && threadPanelInlineOpen;
+  const detailsCardPresent = usePanelPresence(
+    detailsCardInlineOpen,
+    true,
+    panelAnimationsActive,
+    detailsCardThread && activeThreadKey,
+    panelAnimationDurationMs,
+  ).present;
   const threadPanelOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(
       state.threadPanelVisibilityByThreadKey,
@@ -4207,12 +4218,17 @@ export default function ChatView(props: ChatViewProps) {
       )}
       {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
+        ref={embedded || poppedOut ? undefined : mainChatSurfaceRef}
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
           rightPanelMaximized ? "w-0 flex-none" : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
+        data-details-open={detailsCardInlineOpen || undefined}
+        data-details-docked={
+          (detailsCardPresent && threadPanelPresentation === "inline") || undefined
+        }
         style={
           {
             "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
@@ -4286,6 +4302,7 @@ export default function ChatView(props: ChatViewProps) {
             store={chatCanvasStore}
             rightPanelOpen={rightPanelOpen}
             threadRef={detailsCardThread}
+            detailsCardPresent={detailsCardPresent}
             preview={canvasPreview}
             detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
             composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
