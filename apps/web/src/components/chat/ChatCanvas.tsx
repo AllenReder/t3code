@@ -205,6 +205,8 @@ export function ChatCanvas({
     detailsCardPlacement: model.detailsCardPlacement,
   };
   const { layout } = context;
+  const dockedDetailsWidth =
+    detailsCardInlineOpen && model.detailsCardPlacement ? model.detailsCardPlacement.width : 0;
   const frame = layout.overlapsChat ? layout.frame : null;
   const height = model.container.height;
   // A floating preview over the lower half of the chat covers the timeline's last rows.
@@ -231,12 +233,14 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
+        data-details-docked={dockedDetailsWidth > 0 || undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         style={
           {
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
             "--chat-lane-inset-start": `${layout.chat.insetStart}px`,
             "--chat-lane-inset-end": model.chatLaneInsetEnd,
+            "--chat-details-dock-width": `${dockedDetailsWidth}px`,
             ...htmlPreviewLane,
           } as CSSProperties
         }

@@ -35,8 +35,29 @@ describe("chat canvas model", () => {
         detailsCardInlineOpen: true,
       }).detailsCardMode;
     expect(resolve(1400)).toBe("inline");
-    expect(resolve(900)).toBe("popover");
-    expect(resolve(1400, 900)).toBe("popover");
+    expect(resolve(900)).toBe("inline");
+    expect(resolve(760)).toBe("popover");
+    expect(resolve(1400, 760)).toBe("popover");
+  });
+
+  it("ends the docked panel above a preview floating into its column", () => {
+    const model = resolveChatCanvasModel({
+      measurements: measurements(1400),
+      detailsCardMeasurement: { threadRef, width: 280, fullContentHeight: 240 },
+      threadRef,
+      preview: {
+        key: "browser:one",
+        width: 320,
+        position: null,
+        source: { width: 1600, height: 1000 },
+      },
+      detailsCardInlineOpen: true,
+    });
+    const { frame } = model.layout;
+    const placement = model.detailsCardPlacement;
+    if (!frame || !placement) throw new Error("expected a preview beside a docked panel");
+    expect(frame.x + frame.width).toBeGreaterThan(placement.x);
+    expect(placement.y + placement.height).toBe(frame.y - 12);
   });
 
   it("gives a closed card the presentation it opens in beside a dragged preview", () => {
@@ -144,7 +165,7 @@ describe("chat canvas model", () => {
 
     it("keeps the chat still while the panel slides past it", () => {
       const opening = transitioning(settled(1116), 576, 936);
-      expect(resolve(opening).chat).toEqual({ left: 56, width: 736, insetStart: 0, insetEnd: 88 });
+      expect(resolve(opening).chat).toEqual({ left: 68, width: 736, insetStart: 0, insetEnd: 64 });
     });
 
     it("carries on from the interrupted frame when a transition is replaced", () => {
