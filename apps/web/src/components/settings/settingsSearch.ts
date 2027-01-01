@@ -392,6 +392,24 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("transparent transparency solid menus dialogs composer")],
   },
   {
+    id: "sidebar-surface-opacity",
+    title: msg("Sidebar opacity"),
+    to: "/settings/appearance",
+    searchTerms: [msg("transparent transparency vibrancy translucent sidebar window theme")],
+    desktopOnly: true,
+    macOnly: true,
+  },
+  {
+    id: "main-surface-opacity",
+    title: msg("Main area opacity"),
+    to: "/settings/appearance",
+    searchTerms: [
+      msg("transparent transparency vibrancy translucent conversation top bar header theme"),
+    ],
+    desktopOnly: true,
+    macOnly: true,
+  },
+  {
     id: "context-menu-style",
     title: msg("Right-click menus"),
     to: "/settings/appearance",

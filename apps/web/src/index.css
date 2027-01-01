@@ -1,3 +1,6 @@
+/* Declared before every other layer so the surface opacity settings' !important wins over theme CSS,
+   including theme !important rules, which are unlayered or in later layers. */
+@layer surface-opacity;
 /* Clerk injects its component styles into the clerk layer (clerkAppearance.cssLayerName). */
 @layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
@@ -2057,6 +2060,38 @@ html.electron {
     & [data-slot="sidebar-inset"]:has(> [data-main-chat]),
     & [data-main-chat] {
       background: transparent;
+    }
+  }
+}
+
+/* Surface opacity settings keep each region's color and replace only its alpha. */
+@layer surface-opacity {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    html[data-vibrant-sidebar][data-sidebar-surface-opacity]
+      [data-slot="sidebar"][data-side="left"]
+      [data-app-sidebar]
+      > [data-slot="sidebar-inner"] {
+      background-color: oklch(
+        from var(--sidebar) l c h / var(--sidebar-surface-opacity)
+      ) !important;
+    }
+
+    html[data-vibrant-sidebar][data-main-surface-opacity] [data-main-chat] > [data-chat-column] {
+      & [data-workspace-area="conversation"],
+      & > [data-chat-header] {
+        background-color: oklch(
+          from var(--background) l c h / var(--main-surface-opacity)
+        ) !important;
+      }
+    }
+
+    html[data-vibrant-sidebar][data-main-surface-opacity][data-theme-id]
+      [data-main-chat]
+      > [data-chat-column]
+      > [data-chat-header] {
+      background-color: oklch(
+        from var(--toolbar-background) l c h / var(--main-surface-opacity)
+      ) !important;
     }
   }
 }
