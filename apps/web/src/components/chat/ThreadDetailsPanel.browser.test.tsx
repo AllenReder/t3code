@@ -1,6 +1,7 @@
 import "~/index.css";
 
 import { RegistryContext } from "@effect/atom-react";
+import { recordServerClock } from "@t3tools/client-runtime/clock";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { AuthSourceControlWriteScope, type AuthSessionState } from "@t3tools/contracts/auth";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -12,7 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, vi, onTestFinished } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 const decodeIssueLink = Schema.decodeUnknownSync(ThreadIssueLink);
@@ -228,7 +229,7 @@ import { toastManager } from "../ui/toast";
 import { ChatCanvasContext } from "./ChatCanvasContext";
 import { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
-import { ThreadDetailsContext } from "./ThreadDetailsUsage";
+import { ThreadDetailsContext, ThreadDetailsPromptCache } from "./ThreadDetailsUsage";
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("environment"),
@@ -405,11 +406,7 @@ function Panel({
           onAddProjectScript={scriptResult}
           onUpdateProjectScript={scriptResult}
           onDeleteProjectScript={scriptResult}
-          usage={{
-            providerInstanceId: null,
-            model: null,
-            sources: [],
-          }}
+          usage={{ providerInstanceId: null, model: null, sources: [] }}
           promptCache={null}
           context={null}
           taskList={null}
@@ -586,12 +583,35 @@ it("gives screen readers the context row's details in its name, on an element wi
     />,
   );
 
-  const row = page.getByLabelText(/^Context: 9% used/);
+  const row = page.getByLabelText(/^Context: 9% of the auto-compact limit used/);
   // NVDA browse mode ignores the name of an element without a role.
   await expect.element(row).toHaveAttribute("role");
-  await expect.element(row).toHaveAccessibleName(/cached.*output.*compact/i);
+  await expect.element(row).toHaveAccessibleName(/compact.*window.*cached.*output/i);
   await row.hover();
-  await expect
-    .element(page.getByText("Compacts automatically at about 967,000 tokens."))
-    .toBeVisible();
+  await expect.element(page.getByText("Auto-compacts at: 967,000 tokens")).toBeVisible();
+});
+
+it("resumes an expired prompt cache countdown once the host's clock is known", async () => {
+  const { environmentId } = threadRef;
+  const now = Date.parse("2027-01-02T12:00:00.000Z");
+  vi.setSystemTime(now);
+  onTestFinished(() => void vi.useRealTimers());
+  const hostClock = (serverTimeMs: number) =>
+    recordServerClock(environmentId, { serverTimeMs, requestedAtMs: now, receivedAtMs: now });
+  // This machine runs ten minutes fast, but no reply from the host has shown that yet.
+  hostClock(now);
+  await using _screen = await render(
+    <ThreadDetailsPromptCache
+      environmentId={environmentId}
+      expiresAtMs={now - 5 * 60_000}
+      ttlMs={3_600_000}
+    />,
+  );
+  await expect.element(page.getByText("Expired", { exact: true })).toBeVisible();
+  hostClock(now - 10 * 60_000);
+  vi.setSystemTime(now + 1_000);
+  await expect.element(page.getByText("4:59", { exact: true })).toBeVisible();
+  vi.setSystemTime(now + 2_000);
+  await expect.element(page.getByText("4:58", { exact: true })).toBeVisible();
+  hostClock(now);
 });
