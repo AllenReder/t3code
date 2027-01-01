@@ -22,7 +22,7 @@ import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
+import { ChevronDownIcon, LayersIcon, TrendingUpIcon } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
@@ -46,7 +46,10 @@ import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
-import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
+import {
+  THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+  THREAD_DETAILS_PANEL_ICON_CLASS,
+} from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   poolSources,
@@ -310,7 +313,12 @@ export function ThreadDetailsUsage({
                 </span>
               </CollapsibleTrigger>
               <CollapsiblePanel>
-                <div className="mx-px flex flex-wrap gap-x-3 gap-y-1 px-2.5 pt-0.5">
+                <div
+                  className={cn(
+                    "mx-px flex flex-wrap gap-x-1.5 gap-y-1 pe-2.5 pt-0.5",
+                    driver ? "ps-9" : "ps-2.5",
+                  )}
+                >
                   {limits.flatMap(({ key, reading }) => {
                     const { weeklyMembers } = reading;
                     const props = { anchor: limitsRef, now, showUsed, accountLabel };
@@ -385,7 +393,10 @@ function UsageAccessRow({
 }
 
 const USAGE_ROW_CLASS =
-  "relative isolate flex min-h-8 items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]";
+  "text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]";
+
+const USAGE_BAR_CLASS =
+  "relative isolate flex min-h-8 items-center justify-between gap-1 rounded-md px-2 py-1";
 
 function UsageFill({
   fill,
@@ -478,21 +489,29 @@ export function ThreadDetailsContext({
                 role="img"
                 tabIndex={0}
                 aria-label={[title, ...description].join(". ")}
-                className={cn(USAGE_ROW_CLASS, "cursor-default")}
+                className={cn(
+                  USAGE_ROW_CLASS,
+                  "flex cursor-default items-center gap-2.5 rounded-md",
+                )}
               />
             }
           >
-            {used !== null ? <UsageFill fill={used} tone={tone} tick={tick} /> : null}
-            <span className="truncate">{gt({ context: "context window row label" })`Context`}</span>
-            <span className="inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
-              <span dir="ltr">
-                {windowTokens !== null ? `${usedTokens} / ${windowTokens}` : usedTokens}
-              </span>
-              {used !== null ? (
-                <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
-                  {used}%
+            <LayersIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+            <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1 flex-wrap gap-y-0")}>
+              {used !== null ? <UsageFill fill={used} tone={tone} tick={tick} /> : null}
+              <span className="truncate">{gt({
+                context: "context window row label",
+              })`Context`}</span>
+              <span className="ms-auto inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
+                <span dir="ltr">
+                  {windowTokens !== null ? `${usedTokens} / ${windowTokens}` : usedTokens}
                 </span>
-              ) : null}
+                {used !== null ? (
+                  <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
+                    {used}%
+                  </span>
+                ) : null}
+              </span>
             </span>
           </TooltipTrigger>
           <TooltipPopup side="left" sideOffset={26} describesTrigger={false}>
@@ -751,8 +770,9 @@ function LimitRow({
             ].join(". ")}
             className={cn(
               USAGE_ROW_CLASS,
-              "min-w-[min(7rem,100%)] grow active:bg-black/[0.06] dark:active:bg-white/[0.12]",
-              wide ? "basis-full" : "basis-[45%]",
+              USAGE_BAR_CLASS,
+              "min-w-[45%] grow active:bg-black/[0.06] dark:active:bg-white/[0.12]",
+              wide && "basis-full",
             )}
           />
         }
