@@ -16,6 +16,7 @@ export function DeviceLoadingView(props: {
   return (
     <div
       role={props.error ? "alert" : "status"}
+      data-panel-layer={props.stage === "opening" || undefined}
       className="flex size-full items-center justify-center bg-background px-6 py-10"
     >
       <div className="flex max-w-sm flex-col items-center gap-3 text-center">

@@ -121,7 +121,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         ) : null}
       </div>
       {isElectron ? (
-        <div className="relative z-10 hidden shrink-0 items-center md:flex">
+        <div className="relative z-10 hidden shrink-0 items-center gap-(--workspace-titlebar-control-gap) md:flex">
           <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
           <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
         </div>
@@ -151,7 +151,9 @@ export function SidebarHeaderWidthProbe({
     >
       <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-2">
         <div className="size-(--workspace-titlebar-control-size)" />
-        {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
+        {isElectron ? (
+          <div className="w-[calc(2*var(--workspace-titlebar-control-size)+var(--workspace-titlebar-control-gap))]" />
+        ) : null}
       </div>
     </div>
   );

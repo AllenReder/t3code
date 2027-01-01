@@ -160,7 +160,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-topbar-height: 52px;
   --workspace-controls-top: 0px;
   --workspace-titlebar-control-size: 2rem;
-  --workspace-titlebar-control-gap: 0.75rem;
+  --workspace-titlebar-control-gap: 0px;
   /* Center the 1rem trigger glyph on the sidebar's 1.5rem icon column (Search and footer). */
   --workspace-controls-left-inset: calc(
     var(--sidebar-content-inset) + 0.5rem - (var(--workspace-titlebar-control-size) - 1rem) / 2
@@ -2055,7 +2055,7 @@ html.electron {
       background-color: transparent !important;
     }
 
-    /* Only the conversation and header paint their colors. Even the grain underneath adds opacity. */
+    /* Only the workspace surfaces paint their colors. Even the grain underneath adds opacity. */
     & body:has([data-main-chat]),
     & [data-slot="sidebar-inset"]:has(> [data-main-chat]),
     & [data-main-chat] {
@@ -2076,22 +2076,38 @@ html.electron {
       ) !important;
     }
 
-    html[data-vibrant-sidebar][data-main-surface-opacity] [data-main-chat] > [data-chat-column] {
-      & [data-workspace-area="conversation"],
-      & > [data-chat-header] {
+    html[data-vibrant-sidebar][data-main-surface-opacity] [data-main-chat] {
+      & > [data-chat-column] [data-workspace-area="conversation"],
+      & > [data-chat-column] > [data-chat-header],
+      &
+        > [data-preview-panel-mode="inline"]
+        :is([data-right-panel-tabbar], [data-right-panel-surface-content]) {
         background-color: oklch(
           from var(--background) l c h / var(--main-surface-opacity)
         ) !important;
       }
+
+      /* The tab bar and content each paint once. Keep overlays and preview documents opaque. */
+      & > [data-preview-panel-mode="inline"] {
+        &,
+        & [data-preview-panel-mode="embedded"],
+        & [data-preview-view],
+        & [data-surface-subheader],
+        & [data-panel-layer],
+        & [data-file-browser-panel],
+        & [data-side-chat-pane] [data-workspace-area="conversation"] {
+          background-color: transparent !important;
+        }
+      }
     }
 
-    html[data-vibrant-sidebar][data-main-surface-opacity][data-theme-id]
-      [data-main-chat]
-      > [data-chat-column]
-      > [data-chat-header] {
-      background-color: oklch(
-        from var(--toolbar-background) l c h / var(--main-surface-opacity)
-      ) !important;
+    html[data-vibrant-sidebar][data-main-surface-opacity][data-theme-id] [data-main-chat] {
+      & > [data-chat-column] > [data-chat-header],
+      & > [data-preview-panel-mode="inline"] [data-right-panel-tabbar] {
+        background-color: oklch(
+          from var(--toolbar-background) l c h / var(--main-surface-opacity)
+        ) !important;
+      }
     }
   }
 }
