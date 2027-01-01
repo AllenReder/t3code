@@ -22,6 +22,7 @@ import {
 } from "../SidebarStageBackdrop";
 import { DEFAULT_CONTEXT_MENU_STYLE, useContextMenuStyleSetting } from "../../contextMenuStyle";
 import { isElectron } from "../../env";
+import { isMacPlatform } from "../../lib/utils";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
@@ -41,6 +42,7 @@ import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 import { SidebarRowLayoutRow } from "./SidebarRowLayoutRow";
+import { SurfaceOpacityRows } from "./SurfaceOpacityRows";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
   artwork: msg("Artwork"),
@@ -272,6 +274,8 @@ export function AppearanceSettingsPanel() {
             </div>
           }
         />
+
+        {isElectron && isMacPlatform(navigator.platform) ? <SurfaceOpacityRows /> : null}
 
         {isElectron ? (
           <SettingsRow

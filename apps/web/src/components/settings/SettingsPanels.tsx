@@ -140,6 +140,7 @@ import { UpdateTrackSwitchDialog } from "./UpdateTrackSwitchDialog";
 import { environmentIdsKey } from "~/state/environmentAtomList";
 import { environmentSessionStatesAtom } from "~/state/session";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
+import { useSurfaceOpacitySetting } from "../../surfaceOpacity";
 import { canUpdateServer } from "../ServerUpdateAction";
 import { confirmAndInstallLocalUpdate, downloadLocalUpdate } from "../sidebar/SidebarUpdatePill";
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
@@ -470,6 +471,8 @@ export function useSettingsRestore(onRestored?: () => void) {
   const gt = useGT();
   const [hiddenNavigationEntries, setHiddenNavigationEntries] = useHiddenNavigationEntries();
   const [resizeImageAttachments, setResizeImageAttachments] = useResizeImageAttachments();
+  const [sidebarSurfaceOpacity, setSidebarSurfaceOpacity] = useSurfaceOpacitySetting("sidebar");
+  const [mainSurfaceOpacity, setMainSurfaceOpacity] = useSurfaceOpacitySetting("main");
   const {
     theme,
     setTheme,
@@ -497,6 +500,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Contrast`]
       : []),
     ...(settings.glassOpacity !== DEFAULT_UNIFIED_SETTINGS.glassOpacity ? [gt`Glass opacity`] : []),
+    ...(sidebarSurfaceOpacity !== null ? [gt`Sidebar opacity`] : []),
+    ...(mainSurfaceOpacity !== null ? [gt`Main area opacity`] : []),
     ...(settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme
       ? [gt`Diff colors`]
       : []),
@@ -812,6 +817,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     });
     setHiddenNavigationEntries([]);
     setResizeImageAttachments(DEFAULT_RESIZE_IMAGE_ATTACHMENTS);
+    setSidebarSurfaceOpacity(null);
+    setMainSurfaceOpacity(null);
     onRestored?.();
   };
 
