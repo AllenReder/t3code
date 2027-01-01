@@ -334,7 +334,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
                     </SidebarMenuButton>
                   }
                 />
-                <PreviewCardPopup align="center">
+                <PreviewCardPopup align="center" variant="glass">
                   <UsageLimitsPreview />
                 </PreviewCardPopup>
               </PreviewCard>
