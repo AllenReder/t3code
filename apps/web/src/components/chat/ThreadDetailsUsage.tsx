@@ -49,6 +49,7 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_ICON_CLASS,
+  THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
 } from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
@@ -402,15 +403,20 @@ function UsageFill({
   fill,
   tone,
   tick,
+  className,
 }: {
   readonly fill: number;
   readonly tone: UsageTone;
   readonly tick: number | null;
+  readonly className?: string;
 }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
+      className={cn(
+        "pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]",
+        className,
+      )}
     >
       <span
         className={cn(
@@ -481,68 +487,75 @@ export function ThreadDetailsContext({
       title={gt`Context window`}
       showHeading={false}
     >
-      <div className="mx-px px-2.5 text-xs">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <div
-                role="img"
-                tabIndex={0}
-                aria-label={[title, ...description].join(". ")}
-                className={cn(
-                  USAGE_ROW_CLASS,
-                  "flex cursor-default items-center gap-2.5 rounded-md",
-                )}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <div
+              role="img"
+              tabIndex={0}
+              aria-label={[title, ...description].join(". ")}
+              // Matches the panel rows' box (transparent side borders included) so hover edges line up.
+              className={cn(
+                USAGE_ROW_CLASS,
+                THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
+                "group/context flex cursor-default items-center rounded-lg border-x border-transparent text-xs",
+              )}
+            />
+          }
+        >
+          <LayersIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1 flex-wrap gap-y-0")}>
+            {used !== null ? (
+              <UsageFill
+                fill={used}
+                tone={tone}
+                tick={tick}
+                className="group-hover/context:bg-foreground/[0.02] dark:group-hover/context:bg-foreground/[0.03]"
               />
-            }
-          >
-            <LayersIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
-            <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1 flex-wrap gap-y-0")}>
-              {used !== null ? <UsageFill fill={used} tone={tone} tick={tick} /> : null}
-              <span className="truncate">{gt({
-                context: "context window row label",
-              })`Context`}</span>
-              <span className="ms-auto inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
-                <span dir="ltr">
-                  {windowTokens !== null ? `${usedTokens} / ${windowTokens}` : usedTokens}
-                </span>
-                {used !== null ? (
-                  <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
-                    {used}%
-                  </span>
-                ) : null}
+            ) : null}
+            <span className="truncate">{gt({
+              context: "context window row label",
+            })`Context`}</span>
+            <span className="ms-auto inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
+              <span dir="ltr">
+                {windowTokens !== null ? `${usedTokens} / ${windowTokens}` : usedTokens}
               </span>
+              {used !== null ? (
+                <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
+                  {used}%
+                </span>
+              ) : null}
             </span>
-          </TooltipTrigger>
-          <TooltipPopup side="left" sideOffset={26} describesTrigger={false}>
-            <div className="flex flex-col gap-0.5">
-              <span className="text-foreground">{title}</span>
-              {maxTokens !== null ? (
-                <span className="text-muted-foreground">
-                  {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
-                </span>
-              ) : null}
-              {inputTokens !== null ? (
-                <span className="text-muted-foreground">
-                  {cachedInputTokens !== null && cachedInputTokens > 0
-                    ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
-                    : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
-                </span>
-              ) : null}
-              {outputTokens !== null ? (
-                <span className="text-muted-foreground">
-                  {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
-                </span>
-              ) : null}
-              {threshold !== null ? (
-                <span className="text-muted-foreground">
-                  {gt`Compacts automatically at about ${{ tokens: threshold.toLocaleString(locale) }} tokens.`}
-                </span>
-              ) : null}
-            </div>
-          </TooltipPopup>
-        </Tooltip>
-      </div>
+          </span>
+        </TooltipTrigger>
+        <TooltipPopup side="left" sideOffset={26} describesTrigger={false}>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-foreground">{title}</span>
+            {maxTokens !== null ? (
+              <span className="text-muted-foreground">
+                {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
+              </span>
+            ) : null}
+            {inputTokens !== null ? (
+              <span className="text-muted-foreground">
+                {cachedInputTokens !== null && cachedInputTokens > 0
+                  ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
+                  : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
+              </span>
+            ) : null}
+            {outputTokens !== null ? (
+              <span className="text-muted-foreground">
+                {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
+              </span>
+            ) : null}
+            {threshold !== null ? (
+              <span className="text-muted-foreground">
+                {gt`Compacts automatically at about ${{ tokens: threshold.toLocaleString(locale) }} tokens.`}
+              </span>
+            ) : null}
+          </div>
+        </TooltipPopup>
+      </Tooltip>
     </ThreadDetailsSection>
   );
 }
