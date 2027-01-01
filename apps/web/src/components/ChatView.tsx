@@ -57,6 +57,8 @@ import {
 } from "./ChatView.logic";
 import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
 import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
+import { HomeOverviewSlot } from "./homeOverview/HomeOverviewSlot";
+import { useHomeOverviewFocused } from "./homeOverview/homeOverviewPreferences";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
@@ -2023,6 +2025,9 @@ export default function ChatView(props: ChatViewProps) {
     backgroundSubmissionPending,
     hasWorktreeSetupCard: worktreeSetup !== null,
   });
+  const homeOverviewFocused = useHomeOverviewFocused();
+  const hasHomeOverview = isDraftHeroState && routeKind === "draft" && !embedded && !poppedOut;
+  const showsHomeCards = hasHomeOverview && !homeOverviewFocused;
   const {
     transitionGroupRef: draftHeroTransitionGroupRef,
     composerAnchorRef: draftHeroComposerAnchorRef,
@@ -4487,9 +4492,13 @@ export default function ChatView(props: ChatViewProps) {
               data-chat-composer-overlay="true"
               className={cn(
                 TIMELINE_SELECTION_DRAG_LOCK_CLASS,
-                isDraftHeroState
-                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
-                  : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
+                // Only takes effect while the new-thread page scrolls.
+                "scrollbar-gutter-both",
+                showsHomeCards
+                  ? "pointer-events-auto absolute inset-0 z-20 flex flex-col overflow-y-auto overscroll-contain before:shrink-0 before:basis-[max(5rem,18%)] *:shrink-0 [@media(max-height:34rem)]:before:basis-20"
+                  : isDraftHeroState
+                    ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
+                    : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
               )}
             >
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
@@ -4809,7 +4818,13 @@ export default function ChatView(props: ChatViewProps) {
                       {isDraftHeroState && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.
-                        <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
+                        // So does the overview, which takes the space below.
+                        <div
+                          className={cn(
+                            "inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static",
+                            hasHomeOverview ? "static" : "absolute",
+                          )}
+                        >
                           <ComposerBannerStack items={composerBannerItems} detached />
                         </div>
                       ) : null}
@@ -4818,6 +4833,17 @@ export default function ChatView(props: ChatViewProps) {
                   </div>
                 </div>
               </div>
+              {hasHomeOverview ? (
+                // Outside the transition group: only the composer travels when the first message goes.
+                <div
+                  className={cn(
+                    "pointer-events-auto w-full pb-6",
+                    homeOverviewFocused ? "chat-composer-lane" : "pe-(--chat-details-dock-width)",
+                  )}
+                >
+                  <HomeOverviewSlot focused={homeOverviewFocused} projectRef={activeProjectRef} />
+                </div>
+              ) : null}
             </div>
 
             {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser ? (
