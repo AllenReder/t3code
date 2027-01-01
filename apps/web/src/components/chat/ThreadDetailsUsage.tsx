@@ -49,6 +49,7 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_ICON_CLASS,
+  THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
 } from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
@@ -402,15 +403,20 @@ function UsageFill({
   fill,
   tone,
   tick,
+  className,
 }: {
   readonly fill: number;
   readonly tone: UsageTone;
   readonly tick: number | null;
+  readonly className?: string;
 }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
+      className={cn(
+        "pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]",
+        className,
+      )}
     >
       <span
         className={cn(
@@ -481,7 +487,7 @@ export function ThreadDetailsContext({
       title={gt`Context window`}
       showHeading={false}
     >
-      <div className="mx-px px-2.5 text-xs">
+      <div className="text-xs">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -489,16 +495,25 @@ export function ThreadDetailsContext({
                 role="img"
                 tabIndex={0}
                 aria-label={[title, ...description].join(". ")}
+                // Matches the panel rows' box (transparent side borders included) so hover edges line up.
                 className={cn(
                   USAGE_ROW_CLASS,
-                  "flex cursor-default items-center gap-2.5 rounded-md",
+                  THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
+                  "group/context flex cursor-default items-center rounded-lg border-x border-transparent",
                 )}
               />
             }
           >
             <LayersIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
             <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1 flex-wrap gap-y-0")}>
-              {used !== null ? <UsageFill fill={used} tone={tone} tick={tick} /> : null}
+              {used !== null ? (
+                <UsageFill
+                  fill={used}
+                  tone={tone}
+                  tick={tick}
+                  className="group-hover/context:bg-foreground/[0.02] dark:group-hover/context:bg-foreground/[0.03]"
+                />
+              ) : null}
               <span className="truncate">{gt({
                 context: "context window row label",
               })`Context`}</span>
