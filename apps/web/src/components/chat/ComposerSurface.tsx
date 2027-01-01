@@ -95,11 +95,7 @@ function ContextStrip({ className, children, ...props }: ComponentProps<"div">) 
           if (!element) return;
           return observeResize(element, () => setInset(element.offsetHeight));
         }}
-        className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 -bottom-(--composer-bottom-inset) -z-1",
-          overlap &&
-            "bg-background before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-background before:to-transparent",
-        )}
+        className="pointer-events-none absolute inset-x-0 top-0 -bottom-(--composer-bottom-inset) -z-1"
       />
       {children}
     </div>

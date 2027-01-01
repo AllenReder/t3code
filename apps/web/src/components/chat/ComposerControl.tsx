@@ -66,13 +66,16 @@ export function ComposerControlIcon({
 
 const contextPill = [
   "inline-flex h-7 min-w-0 items-center gap-1 rounded-full border border-transparent px-3 font-normal text-sm has-[[data-composer-label]]:gap-1.5 sm:text-xs",
-  "group-data-overlap/composer-context:border-foreground/7 group-data-overlap/composer-context:bg-card dark:group-data-overlap/composer-context:bg-foreground/6",
+  "group-data-overlap/composer-context:border-foreground/7 group-data-overlap/composer-context:bg-card!",
   "group-data-[compact]/composer-context:has-[[data-composer-label]]:gap-0 group-data-[compact]/composer-context:has-[[data-composer-label]]:px-3.5",
 ];
 
 const contextTrigger = [
   contextPill,
-  "sm:h-7 hover:bg-foreground/10! data-pressed:bg-foreground/10!",
+  "group-data-overlap/composer-context:[&:is(:disabled,[data-disabled])]:opacity-100",
+  "group-data-overlap/composer-context:[&:is(:disabled,[data-disabled])>*]:opacity-64",
+  "sm:h-7 hover:bg-transparent data-pressed:bg-transparent",
+  "from-foreground/10 to-foreground/10 hover:bg-linear-to-r data-pressed:bg-linear-to-r",
 ];
 
 export function ComposerContextControl({
