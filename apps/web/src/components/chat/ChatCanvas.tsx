@@ -198,9 +198,10 @@ export function ChatCanvas({
   const placement = model.detailsCardPlacement;
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
     usePanelAnimationSettings();
-  const detailsDockOpen = detailsCardInlineOpen && placement !== null;
+  // Presence follows the user's toggle, not the placement: a card that leaves and regains its
+  // column during a panel transition keeps the room the chat already made for it.
   const detailsDockPresence = usePanelPresence(
-    detailsDockOpen,
+    detailsCardInlineOpen,
     true,
     panelAnimationsActive,
     threadRef && `${threadRef.environmentId}:${threadRef.threadId}`,
@@ -208,7 +209,7 @@ export function ChatCanvas({
   );
   const detailsDock =
     placement && detailsDockPresence.present
-      ? detailsDockOpen
+      ? detailsCardInlineOpen
         ? ("open" as const)
         : ("closing" as const)
       : null;
@@ -225,14 +226,17 @@ export function ChatCanvas({
   };
   const { layout } = context;
   const dockedDetails = detailsDock ? placement : null;
-  // Everything that makes room for the docked panel scales with one transitioned progress, set
-  // from data-details-docked, so the panel, its fill and the chat lane move together.
-  const dockedLane = (edge: "insetStart" | "insetEnd") => {
-    const lanes = dockedDetails ? model.dockedChatLanes : null;
-    if (!lanes) return null;
-    const { closed, open } = lanes;
-    return `calc(${closed[edge]}px + ${open[edge] - closed[edge]}px * var(--chat-details-dock-progress))`;
-  };
+  // What makes room for the docked card scales with one progress that transitions on the chat
+  // column when data-details-open flips, so the card, its fill and the chat lane move together.
+  const docked = dockedDetails ? model.resolveDockedLayouts() : null;
+  const lerp = (closed: number, open: number) =>
+    closed === open
+      ? `${closed}px`
+      : `calc(${closed}px + ${open - closed}px * var(--chat-details-dock-progress))`;
+  const wideHtmlPreview = ({ chat, htmlPreview }: typeof layout) => htmlPreview.width > chat.width;
+  // A preview lane no wider than the chat is auto-sized, which is the chat's own span.
+  const htmlPreviewSpan = (end: typeof layout) =>
+    wideHtmlPreview(end) ? end.htmlPreview : end.chat;
   const frame = layout.overlapsChat ? layout.frame : null;
   const height = model.container.height;
   // A floating preview over the lower half of the chat covers the timeline's last rows.
@@ -245,8 +249,24 @@ export function ChatCanvas({
     registerTimelineEnd,
     timelineEnd,
   };
-  const htmlPreviewLane =
-    layout.htmlPreview.width > layout.chat.width
+  // While docked the chat lane's left edge is not linear in the progress (it stops at the canvas
+  // padding), so the lane's canvas position interpolates and CSS subtracts the chat's live edge.
+  const dockedHtmlPreview =
+    docked && (wideHtmlPreview(docked.closed) || wideHtmlPreview(docked.open))
+      ? { closed: htmlPreviewSpan(docked.closed), open: htmlPreviewSpan(docked.open) }
+      : null;
+  const htmlPreviewLane: Record<`--${string}`, string> | null = dockedHtmlPreview
+    ? {
+        "--html-preview-lane-left": lerp(
+          dockedHtmlPreview.closed.left,
+          dockedHtmlPreview.open.left,
+        ),
+        "--html-preview-lane-width": lerp(
+          dockedHtmlPreview.closed.width,
+          dockedHtmlPreview.open.width,
+        ),
+      }
+    : !docked && wideHtmlPreview(layout)
       ? {
           "--html-preview-lane-offset": `${layout.htmlPreview.left - layout.chat.left}px`,
           "--html-preview-lane-width": `${layout.htmlPreview.width}px`,
@@ -259,16 +279,25 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
+        data-details-open={detailsCardInlineOpen || undefined}
         data-details-docked={detailsDock ?? undefined}
+        data-docked-html-preview={dockedHtmlPreview ? true : undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         style={
           {
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
-            "--chat-lane-inset-start": dockedLane("insetStart") ?? `${layout.chat.insetStart}px`,
-            "--chat-lane-inset-end": dockedLane("insetEnd") ?? model.chatLaneInsetEnd,
+            "--chat-lane-inset-start": docked
+              ? lerp(docked.closed.chat.insetStart, docked.open.chat.insetStart)
+              : `${layout.chat.insetStart}px`,
+            "--chat-lane-inset-end": docked
+              ? lerp(docked.closed.chat.insetEnd, docked.open.chat.insetEnd)
+              : model.chatLaneInsetEnd,
             "--chat-details-panel-width": `${dockedDetails?.width ?? 0}px`,
             "--chat-details-dock-width":
               "calc(var(--chat-details-panel-width) * var(--chat-details-dock-progress))",
+            "--chat-details-find-inset": dockedDetails
+              ? "calc(1.5rem * var(--chat-details-dock-progress))"
+              : "0px",
             "--chat-details-dock-bottom": `${Math.round(dockedDetails ? dockedDetails.y + dockedDetails.height : 0)}px`,
             ...htmlPreviewLane,
           } as CSSProperties
