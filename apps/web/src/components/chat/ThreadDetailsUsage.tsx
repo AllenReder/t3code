@@ -429,7 +429,7 @@ function UsageFill({
   className,
 }: {
   readonly fill: number;
-  readonly tone: UsageTone | "success";
+  readonly tone: UsageTone;
   readonly tick: number | null;
   readonly className?: string;
 }) {
@@ -448,9 +448,7 @@ function UsageFill({
             ? "bg-error/15"
             : tone === "warning"
               ? "bg-warning/15"
-              : tone === "success"
-                ? "bg-success/15"
-                : "bg-foreground/10",
+              : "bg-foreground/10",
         )}
         style={{ width: `${fill}%` }}
       />
@@ -490,7 +488,7 @@ export function ThreadDetailsPromptCache({
   const secondsLeft = useSecondsUntil(environmentId, expiresAtMs);
   const expired = secondsLeft === 0;
   const fill = ttlMs === null ? null : Math.min(100, (secondsLeft * 100_000) / ttlMs);
-  const tone = expired || fill === null ? null : limitTone(fill);
+  const tone = expired ? "error" : fill === null ? null : limitTone(fill);
   const time = formatUpcomingTimestamp(
     DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs - toServerClock(environmentId, 0))),
     timestampFormat,
@@ -520,12 +518,7 @@ export function ThreadDetailsPromptCache({
         <TimerIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
         <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1")}>
           {fill !== null ? (
-            <UsageFill
-              fill={fill}
-              tone={tone ?? "success"}
-              tick={null}
-              className={METER_FILL_CLASS}
-            />
+            <UsageFill fill={fill} tone={tone} tick={null} className={METER_FILL_CLASS} />
           ) : null}
           <span className="truncate">{gt({
             context: "Claude prompt cache row label",
@@ -533,7 +526,7 @@ export function ThreadDetailsPromptCache({
           <span
             className={cn(
               "ms-auto shrink-0 font-medium tabular-nums",
-              expired ? "text-muted-foreground" : limitValueColor(tone),
+              limitValueColor(tone),
               tone && "light:brightness-85",
             )}
           >
