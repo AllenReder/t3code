@@ -72,6 +72,8 @@ const contextPill = [
 
 const contextTrigger = [
   contextPill,
+  "group-data-overlap/composer-context:[&:is(:disabled,[data-disabled])]:opacity-100",
+  "group-data-overlap/composer-context:[&:is(:disabled,[data-disabled])>*]:opacity-64",
   "sm:h-7 hover:bg-transparent data-pressed:bg-transparent",
   "from-foreground/10 to-foreground/10 hover:bg-linear-to-r data-pressed:bg-linear-to-r",
 ];
