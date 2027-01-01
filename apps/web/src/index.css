@@ -37,6 +37,14 @@
   initial-value: 0px;
 }
 
+/* How far the docked Thread Details panel is open, from 0 to 1. It transitions on the chat column so
+   the panel, its fill, the header split and the chat lane slide together (see ChatCanvas). */
+@property --chat-details-dock-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
@@ -2125,7 +2133,8 @@ html.electron {
           background-color: transparent !important;
           background-image: linear-gradient(
             to right,
-            var(--chat-header-fill) calc(100% - var(--thread-details-panel-width)),
+            var(--chat-header-fill)
+              calc(100% - var(--thread-details-panel-width) * var(--chat-details-dock-progress)),
             var(--chat-details-header-fill) 0
           );
         }
@@ -3152,6 +3161,14 @@ code {
       env(safe-area-inset-right) + 0.75rem + var(--chat-lane-inset-end, 0px)
     );
   }
+  [data-chat-column]:has([data-chat-canvas][data-details-docked="open"]) {
+    --chat-details-dock-progress: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-panel-animations="true"] [data-chat-column] {
+      transition: --chat-details-dock-progress var(--panel-animation-duration) ease-out;
+    }
+  }
   /* A docked details panel covers the canvas edge, so the scroller (and its scrollbar) ends at the
      panel. Whatever of the panel's width the end padding cannot give back is taken from both
      sides, so the centered lane stays where it was. */
@@ -3178,6 +3195,7 @@ code {
     --chat-lane-inset-start: initial;
     --chat-lane-inset-end: initial;
     --chat-details-dock-width: initial;
+    --chat-details-dock-progress: initial;
     --chat-timeline-gutter: initial;
     --timeline-lane-padding: initial;
     --timeline-padding-end: initial;

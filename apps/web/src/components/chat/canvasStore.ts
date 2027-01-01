@@ -239,11 +239,20 @@ export function resolveChatCanvasModel({
     topInset: detailsCardTopInset,
   });
   const detailsCardMode: ThreadPanelPresentation = detailsCardPlacement ? "inline" : "popover";
+  // The chat lane with the docked card closed and open, so it can follow the card as it slides.
+  const dockedChatLanes =
+    detailsCardPlacement && detailsCard
+      ? {
+          closed: detailsCardInlineOpen ? resolveLayout(null).chat : layout.chat,
+          open: detailsCardInlineOpen ? layout.chat : resolveLayout(detailsCard).chat,
+        }
+      : null;
   return {
     container,
     lane,
     layout,
     chatLaneInsetEnd,
+    dockedChatLanes,
     detailsCardTopInset,
     preferredDetailsCard,
     detailsCardPlacement,

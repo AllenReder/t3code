@@ -362,6 +362,7 @@ function Panel({
           detailsCardTopInset: 0,
           preferredDetailsCard: placement,
           detailsCardPlacement: placement,
+          detailsDock: null,
         }}
       >
         <ThreadDetailsPanel

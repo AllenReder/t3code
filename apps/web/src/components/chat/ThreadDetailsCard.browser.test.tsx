@@ -66,6 +66,7 @@ function Card({
           detailsCardTopInset: 0,
           preferredDetailsCard: placement,
           detailsCardPlacement: inline ? placement : null,
+          detailsDock: null,
         }}
       >
         <ThreadDetailsCard

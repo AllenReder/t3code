@@ -11,6 +11,7 @@ import {
 } from "./canvasStore";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { observeResize } from "../../lib/observeResize";
+import { usePanelAnimationSettings, usePanelPresence } from "../../panelAnimations";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 function panelWidthTransitions(element: HTMLElement) {
@@ -194,6 +195,23 @@ export function ChatCanvas({
     preview,
     detailsCardInlineOpen,
   });
+  const placement = model.detailsCardPlacement;
+  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
+    usePanelAnimationSettings();
+  const detailsDockOpen = detailsCardInlineOpen && placement !== null;
+  const detailsDockPresence = usePanelPresence(
+    detailsDockOpen,
+    true,
+    panelAnimationsActive,
+    threadRef && `${threadRef.environmentId}:${threadRef.threadId}`,
+    panelAnimationDurationMs,
+  );
+  const detailsDock =
+    placement && detailsDockPresence.present
+      ? detailsDockOpen
+        ? ("open" as const)
+        : ("closing" as const)
+      : null;
   const context = {
     container: model.container,
     lane: model.lane,
@@ -202,11 +220,19 @@ export function ChatCanvas({
     measureDetailsCard: store.getState().measureDetailsCard,
     detailsCardTopInset: model.detailsCardTopInset,
     preferredDetailsCard: model.preferredDetailsCard,
-    detailsCardPlacement: model.detailsCardPlacement,
+    detailsCardPlacement: placement,
+    detailsDock,
   };
   const { layout } = context;
-  const dockedDetails = detailsCardInlineOpen ? model.detailsCardPlacement : null;
-  const dockedDetailsWidth = dockedDetails?.width ?? 0;
+  const dockedDetails = detailsDock ? placement : null;
+  // Everything that makes room for the docked panel scales with one transitioned progress, set
+  // from data-details-docked, so the panel, its fill and the chat lane move together.
+  const dockedLane = (edge: "insetStart" | "insetEnd") => {
+    const lanes = dockedDetails ? model.dockedChatLanes : null;
+    if (!lanes) return null;
+    const { closed, open } = lanes;
+    return `calc(${closed[edge]}px + ${open[edge] - closed[edge]}px * var(--chat-details-dock-progress))`;
+  };
   const frame = layout.overlapsChat ? layout.frame : null;
   const height = model.container.height;
   // A floating preview over the lower half of the chat covers the timeline's last rows.
@@ -233,14 +259,16 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
-        data-details-docked={dockedDetailsWidth > 0 || undefined}
+        data-details-docked={detailsDock ?? undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         style={
           {
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
-            "--chat-lane-inset-start": `${layout.chat.insetStart}px`,
-            "--chat-lane-inset-end": model.chatLaneInsetEnd,
-            "--chat-details-dock-width": `${dockedDetailsWidth}px`,
+            "--chat-lane-inset-start": dockedLane("insetStart") ?? `${layout.chat.insetStart}px`,
+            "--chat-lane-inset-end": dockedLane("insetEnd") ?? model.chatLaneInsetEnd,
+            "--chat-details-panel-width": `${dockedDetails?.width ?? 0}px`,
+            "--chat-details-dock-width":
+              "calc(var(--chat-details-panel-width) * var(--chat-details-dock-progress))",
             "--chat-details-dock-bottom": `${Math.round(dockedDetails ? dockedDetails.y + dockedDetails.height : 0)}px`,
             ...htmlPreviewLane,
           } as CSSProperties
