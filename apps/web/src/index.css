@@ -2150,7 +2150,7 @@ html.electron {
       --chat-header-fill: var(--background);
       --chat-details-header-fill: var(--background);
 
-      & > [data-chat-column][data-details-inline] > [data-chat-header] {
+      & > [data-chat-column][data-details-docked] > [data-chat-header] {
         background-color: transparent !important;
         background-image: linear-gradient(
           to right,
@@ -3186,6 +3186,16 @@ code {
   [data-chat-column][data-details-open] {
     --chat-details-dock-progress: 1;
   }
+  /* Declared even while unused. When one of these starts or stops being declared, Chromium restyles
+     every descendant, past the resets below. */
+  [data-chat-column]:not([data-details-open]) {
+    --chat-details-dock-progress: 0;
+  }
+  [data-chat-canvas] {
+    --html-preview-lane-left: 0px;
+    --html-preview-lane-width: auto;
+    --html-preview-lane-offset: 0px;
+  }
   @media (prefers-reduced-motion: no-preference) {
     [data-panel-animations="true"] [data-chat-column] {
       transition: --chat-details-dock-progress var(--panel-animation-duration) ease-out;
@@ -3242,7 +3252,8 @@ code {
       .chat-banner-lane,
       .chat-scroll-to-bottom,
       [data-thread-details-panel="inline"],
-      [data-thread-find-bar]
+      [data-thread-find-bar],
+      [data-thread-terminal-drawer]
     )
     > *,
   .messages-timeline-scroll > :not([data-timeline-minimap-portal]),
@@ -3256,7 +3267,16 @@ code {
     --timeline-padding-end: initial;
     --timeline-dock-overlap: initial;
   }
-  /* A wide HTML preview reads these from its own row, so they pass the boundary above. */
+  /* A wide HTML preview reads these from its own row, so the timeline passes them that far. */
+  :is(
+      .chat-composer-lane,
+      .chat-banner-lane,
+      .chat-scroll-to-bottom,
+      [data-thread-details-panel="inline"],
+      [data-thread-find-bar]
+    )
+    > *,
+  [data-timeline-minimap-portal] > * > *,
   [data-timeline-row-kind]:not([data-timeline-row-kind="html-render"]),
   .html-preview-lane > * {
     --html-preview-lane-left: initial;

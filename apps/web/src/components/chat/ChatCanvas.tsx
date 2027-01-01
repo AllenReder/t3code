@@ -11,7 +11,6 @@ import {
 } from "./canvasStore";
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { observeResize } from "../../lib/observeResize";
-import { usePanelAnimationSettings, usePanelPresence } from "../../panelAnimations";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 function panelWidthTransitions(element: HTMLElement) {
@@ -58,6 +57,7 @@ function measureTransitionWidths(element: HTMLElement, transitions: CSSTransitio
 export function ChatCanvas({
   store,
   threadRef,
+  detailsCardPresent,
   preview,
   composerOverlayElement,
   detailsCardTopInset = 0,
@@ -70,6 +70,8 @@ export function ChatCanvas({
   rightPanelOpen: boolean;
   /** The thread whose details card sits on the canvas; other threads' measurements are stale. */
   threadRef: ScopedThreadRef | null;
+  /** The inline card is open or still sliding out. */
+  detailsCardPresent: boolean;
   /** The thread's mini player while it renders on this canvas. */
   preview: ChatCanvasPreview | null;
   composerOverlayElement: HTMLElement | null;
@@ -196,19 +198,8 @@ export function ChatCanvas({
     detailsCardInlineOpen,
   });
   const placement = model.detailsCardPlacement;
-  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
-    usePanelAnimationSettings();
-  // Presence follows the user's toggle, not the placement: a card that leaves and regains its
-  // column during a panel transition keeps the room the chat already made for it.
-  const detailsDockPresence = usePanelPresence(
-    detailsCardInlineOpen,
-    true,
-    panelAnimationsActive,
-    threadRef && `${threadRef.environmentId}:${threadRef.threadId}`,
-    panelAnimationDurationMs,
-  );
   const detailsDock =
-    placement && detailsDockPresence.present
+    placement && detailsCardPresent
       ? detailsCardInlineOpen
         ? ("open" as const)
         : ("closing" as const)
