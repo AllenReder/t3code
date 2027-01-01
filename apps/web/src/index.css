@@ -2087,6 +2087,11 @@ html.electron {
         ) !important;
       }
 
+      /* The docked details panel sits over the conversation surface, which already paints it. */
+      & [data-thread-details-panel="inline"] > [data-thread-details-card] {
+        background-color: transparent !important;
+      }
+
       /* The tab bar and content each paint once. Keep overlays and preview documents opaque. */
       & > [data-preview-panel-mode="inline"] {
         &,
