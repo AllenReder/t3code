@@ -22,7 +22,6 @@ import {
 } from "../SidebarStageBackdrop";
 import { DEFAULT_CONTEXT_MENU_STYLE, useContextMenuStyleSetting } from "../../contextMenuStyle";
 import { isElectron } from "../../env";
-import { isMacPlatform } from "../../lib/utils";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
@@ -275,7 +274,7 @@ export function AppearanceSettingsPanel() {
           }
         />
 
-        {isElectron && isMacPlatform(navigator.platform) ? <SurfaceOpacityRows /> : null}
+        <SurfaceOpacityRows />
 
         {isElectron ? (
           <SettingsRow

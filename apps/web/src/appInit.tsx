@@ -300,7 +300,7 @@ export function startAppServices(): AppRouter {
   guardDomAgainstPageTranslation();
 
   startClientAppearance();
-  if (isElectron) startSurfaceOpacity();
+  startSurfaceOpacity();
   startI18n();
   if (isElectron && !isLocalEnvironmentDisabled()) {
     const writeConnectionLabel = async () => {

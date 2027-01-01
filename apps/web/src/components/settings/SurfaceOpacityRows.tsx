@@ -5,6 +5,7 @@ import {
   MAX_SURFACE_OPACITY as max,
   MIN_SURFACE_OPACITY as min,
   type SurfaceOpacityRegion,
+  surfaceOpacityAvailable,
   useSurfaceOpacitySetting,
 } from "../../surfaceOpacity";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
@@ -12,19 +13,15 @@ import { useSearchableSetting } from "./settingsSearch";
 
 function SurfaceOpacityRow({
   region,
-  searchId,
-  label,
   description,
   resetLabel,
 }: {
   region: SurfaceOpacityRegion;
-  searchId: "sidebar-surface-opacity" | "main-surface-opacity";
-  label: string;
   description: string;
   resetLabel: string;
 }) {
   const gt = useGT();
-  const searchableSetting = useSearchableSetting();
+  const setting = useSearchableSetting()(`${region}-surface-opacity`);
   const [opacity, setOpacity] = useSurfaceOpacitySetting(region);
   // Following the theme parks the thumb at the solid end; the output names the state.
   const sliderValue = opacity ?? max;
@@ -33,11 +30,11 @@ function SurfaceOpacityRow({
     "--settings-slider-progress": `${ratio * 100}%`,
     "--settings-slider-fill-offset": `${0.5 - ratio}rem`,
   } as CSSProperties;
-  const inputId = `${searchId}-slider`;
+  const inputId = `${setting.id}-slider`;
 
   return (
     <SettingsRow
-      {...searchableSetting(searchId)}
+      {...setting}
       description={description}
       resetAction={
         opacity !== null ? (
@@ -53,7 +50,7 @@ function SurfaceOpacityRow({
             {opacity === null ? gt({ context: "opacity follows the theme" })`Theme` : `${opacity}%`}
           </output>
           <input
-            aria-label={label}
+            aria-label={setting.title}
             aria-valuetext={opacity === null ? gt`Follows the theme` : `${opacity}%`}
             className="settings-slider min-w-0 flex-1"
             id={inputId}
@@ -61,7 +58,7 @@ function SurfaceOpacityRow({
             min={min}
             onChange={(event) => {
               const next = Number(event.currentTarget.value);
-              if (Number.isInteger(next) && next >= min && next <= max) setOpacity(next);
+              if (Number.isInteger(next)) setOpacity(next);
             }}
             step={5}
             style={sliderStyle}
@@ -76,19 +73,16 @@ function SurfaceOpacityRow({
 
 export function SurfaceOpacityRows() {
   const gt = useGT();
+  if (!surfaceOpacityAvailable()) return null;
   return (
     <>
       <SurfaceOpacityRow
         region="sidebar"
-        searchId="sidebar-surface-opacity"
-        label={gt`Sidebar opacity`}
         description={gt`Set how much of the desktop shows through the sidebar. Reset to follow the theme.`}
         resetLabel={gt`Reset sidebar opacity to follow the theme`}
       />
       <SurfaceOpacityRow
         region="main"
-        searchId="main-surface-opacity"
-        label={gt`Main area opacity`}
         description={gt`Set how much of the desktop shows through the conversation and top bar. Reset to follow the theme.`}
         resetLabel={gt`Reset main area opacity to follow the theme`}
       />
