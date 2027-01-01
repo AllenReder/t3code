@@ -12,7 +12,10 @@ import {
 
 // Ids are stored on the device, so never rename one.
 export const HOME_OVERVIEW_CARDS = [
-  { id: "attention", label: msg("Needs attention") },
+  {
+    id: "attention",
+    label: msg({ context: "home card: threads waiting for the user" })`Needs attention`,
+  },
   { id: "quota", label: msg("Provider limits") },
   { id: "running", label: msg({ context: "home card: threads at work now" })`Running` },
   { id: "completed", label: msg("Recently completed") },
