@@ -443,6 +443,7 @@ import { ComposerSurface } from "./chat/ComposerSurface";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
+  resolveClaudePromptCache,
   hasDismissedResumeCompaction,
   keptProviderTurns,
   latestProviderTurnTokenUsage,
@@ -4918,6 +4919,18 @@ export default function ChatView(props: ChatViewProps) {
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                   }}
+                  promptCache={
+                    serverProjection
+                      ? resolveClaudePromptCache({
+                          projection: serverProjection,
+                          contextWindow: activeContextWindow,
+                          selection: {
+                            instanceId: activeProviderInstanceId,
+                            model: activeUsageModel,
+                          },
+                        })
+                      : null
+                  }
                   taskList={detailsTaskList}
                 />
 

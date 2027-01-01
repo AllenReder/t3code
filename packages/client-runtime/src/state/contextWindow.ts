@@ -258,6 +258,57 @@ export function deriveLatestContextWindowSnapshot(
   return null;
 }
 
+export interface ClaudePromptCache {
+  /** In the host's clock. */
+  readonly expiresAtMs: number;
+  readonly ttlMs: number | null;
+}
+
+/**
+ * The prompt cache behind the thread's next message to Claude, or null when Claude has not said
+ * when it runs out. Claude reports an expiry only for a request that wrote to the cache,
+ * so a later report without one means unknown, not the earlier expiry.
+ */
+export function resolveClaudePromptCache(input: {
+  readonly projection: Pick<
+    ThreadStructure,
+    "thread" | "providerThreads" | "providerTurns" | "runs" | "attempts"
+  >;
+  readonly contextWindow: Pick<ContextWindowSnapshot, "updatedAt"> | null;
+  readonly selection: {
+    readonly instanceId: ModelSelection["instanceId"] | null;
+    readonly model: string | null;
+  };
+}): ClaudePromptCache | null {
+  const { projection, contextWindow, selection } = input;
+  const providerThread = projection.providerThreads.find(
+    (thread) => thread.id === projection.thread.activeProviderThreadId,
+  );
+  if (
+    providerThread?.driver !== "claudeAgent" ||
+    providerThread.providerInstanceId !== selection.instanceId
+  ) {
+    return null;
+  }
+  const turns = keptProviderTurns(projection);
+  const usage = latestProviderTurnTokenUsage(turns, null, providerThread);
+  // A compaction after the report replaced the conversation that was cached.
+  if (usage?.promptCacheExpiresAt === undefined || contextWindow?.updatedAt !== usage.updatedAt) {
+    return null;
+  }
+  const turn = turns.findLast((candidate) => candidate.tokenUsage === usage);
+  const runId = projection.attempts.find((attempt) => attempt.id === turn?.runAttemptId)?.runId;
+  const cachedModel =
+    turn?.model ?? projection.runs.find((run) => run.id === runId)?.modelSelection.model;
+  // The cache belongs to one model. Claude reports the model without its 1M context suffix.
+  const slug = (model: string | null | undefined) => model?.replace(/\[1m\]$/i, "");
+  if (cachedModel === undefined || slug(cachedModel) !== slug(selection.model)) return null;
+  const expiresAtMs = Date.parse(usage.promptCacheExpiresAt);
+  return Number.isFinite(expiresAtMs)
+    ? { expiresAtMs, ttlMs: usage.promptCacheTtlMs ?? null }
+    : null;
+}
+
 export function hasDismissedResumeCompaction(
   activities: ReadonlyArray<{ readonly kind: string; readonly payload: unknown }>,
 ): boolean {

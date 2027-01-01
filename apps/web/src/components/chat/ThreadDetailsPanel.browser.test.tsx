@@ -405,7 +405,12 @@ function Panel({
           onAddProjectScript={scriptResult}
           onUpdateProjectScript={scriptResult}
           onDeleteProjectScript={scriptResult}
-          usage={{ providerInstanceId: null, model: null, sources: [] }}
+          usage={{
+            providerInstanceId: null,
+            model: null,
+            sources: [],
+          }}
+          promptCache={null}
           context={null}
           taskList={null}
         />

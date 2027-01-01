@@ -30,6 +30,7 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
   { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
   { id: "usage", label: msg("Usage limits"), defaultVisible: false },
+  { id: "promptCache", label: msg("Claude prompt cache"), defaultVisible: true },
   { id: "context", label: msg("Context window"), defaultVisible: false },
   {
     id: "machineLoad",
@@ -106,8 +107,9 @@ export const THREAD_DETAILS_BLOCKS = [
   { id: "automations", group: null, label: msg("Automations") },
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
   { id: "tasks", group: null, label: msg("Agent tasks") },
-  { id: "usage", group: null, label: msg("Usage limits") },
-  { id: "context", group: null, label: msg("Context window") },
+  { id: "usage", group: "provider", label: msg("Usage limits") },
+  { id: "promptCache", group: "provider", label: msg("Claude prompt cache") },
+  { id: "context", group: "provider", label: msg("Context window") },
   {
     id: "machineLoad",
     group: null,

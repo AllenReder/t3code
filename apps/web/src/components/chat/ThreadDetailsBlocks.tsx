@@ -90,7 +90,11 @@ export function ThreadDetailsBlocks(props: {
       ),
     });
   };
-  const groupTitles = { workspace: gt`Workspace`, versionControl: gt`Version Control` };
+  const groupTitles = {
+    workspace: gt`Workspace`,
+    versionControl: gt`Version Control`,
+    provider: gt({ context: "AI agent service, such as Claude or Codex" })`Provider`,
+  };
   const sortableIds = sameIdsAsBefore(
     shown.map((block) => block.id).filter((id) => !hiddenWhileDragging.has(id)),
   );
@@ -186,7 +190,10 @@ export function ThreadDetailsBlocks(props: {
                     showHeading={false}
                     separated={false}
                   >
-                    <div className="flex flex-col">{rows}</div>
+                    {/* The provider rows hold filled bars, which would touch without a gap. */}
+                    <div className={cn("flex flex-col", group === "provider" && "gap-1")}>
+                      {rows}
+                    </div>
                   </ThreadDetailsSection>
                 )}
               </div>
@@ -264,10 +271,9 @@ const BlockGrip = memo(function BlockGrip(props: {
         aria-label={gt`Move ${{ name: m(props.block.label) }}`}
         className={cn(
           "z-10 flex h-8 w-2.5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/70 opacity-0 outline-none hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-hover/block:opacity-100 active:cursor-grabbing pointer-coarse:hidden",
-          // A section's grip centers on its first row, which is 24px tall in compact sections.
-          props.inset === "section"
-            ? "start-0 top-2 group-has-[[data-thread-details-compact-rows]]/block:h-6"
-            : "-start-2 top-0",
+          // The grip centers on the block's first row, which is 24px tall in compact blocks.
+          "group-has-[[data-thread-details-compact-rows]]/block:h-6",
+          props.inset === "section" ? "start-0 top-2" : "-start-2 top-0",
           isDragging && "opacity-100",
         )}
       >

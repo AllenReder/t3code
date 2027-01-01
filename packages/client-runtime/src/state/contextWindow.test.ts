@@ -9,7 +9,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { compactBeforeSendTokens } from "./contextWindow.ts";
+import { compactBeforeSendTokens, resolveClaudePromptCache } from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 
@@ -178,6 +178,72 @@ function sendInput(
     now: overrides.now ?? returnedAt,
   };
 }
+
+describe("resolveClaudePromptCache", () => {
+  const expiresAt = "2026-10-30T15:22:58.000Z";
+  const reported = { expiresAtMs: Date.parse(expiresAt), ttlMs: 3_600_000 };
+  const read = (
+    overrides: {
+      readonly usage?: object;
+      readonly turn?: object;
+      readonly laterTurn?: object;
+      readonly instanceId?: ProviderInstanceId;
+      readonly model?: string;
+      readonly contextUpdatedAt?: string;
+      readonly source?: ProviderInstanceId;
+    } = {},
+  ) => {
+    const { projection } = sendInput(overrides.source ? { source: overrides.source } : {});
+    const turn = {
+      ...projection.providerTurns[0]!,
+      ...overrides.turn,
+      tokenUsage: {
+        usedTokens: 10,
+        updatedAt: lastTurnAt,
+        promptCacheTtlMs: 3_600_000,
+        promptCacheExpiresAt: expiresAt,
+        ...overrides.usage,
+      },
+    };
+    return resolveClaudePromptCache({
+      projection: {
+        ...projection,
+        providerTurns: overrides.laterTurn
+          ? [turn, { ...turn, tokenUsage: overrides.laterTurn as never }]
+          : [turn],
+      },
+      contextWindow: { updatedAt: overrides.contextUpdatedAt ?? lastTurnAt },
+      selection: {
+        instanceId: overrides.instanceId ?? overrides.source ?? claude,
+        model: overrides.model ?? "claude-opus-4-6",
+      },
+    });
+  };
+
+  it("reads the reported expiry, which starts at the request and not at the last update", () => {
+    expect(read()).toEqual(reported);
+    expect(read({ model: "claude-opus-4-6[1m]" })).toEqual(reported);
+  });
+
+  it("is unknown without a trustworthy expiry for the next message", () => {
+    const later = "2026-10-30T14:25:00.000Z";
+    for (const [reason, overrides] of Object.entries({
+      "no expiry, only a lifetime": { usage: { promptCacheExpiresAt: undefined } },
+      "unreadable expiry": { usage: { promptCacheExpiresAt: "soon" } },
+      "a later request without an expiry": {
+        laterTurn: { usedTokens: 12, cachedInputTokens: 10, updatedAt: later },
+        contextUpdatedAt: later,
+      },
+      "compacted since": { contextUpdatedAt: later },
+      "another model selected": { model: "claude-haiku-4-5" },
+      "Claude ran another model": { turn: { model: "claude-haiku-4-5" } },
+      "another account selected": { instanceId: claudeWork },
+      "another agent": { source: codex, model: "gpt-5.4" },
+    })) {
+      expect(read(overrides), reason).toBeNull();
+    }
+  });
+});
 
 describe("compactBeforeSendTokens", () => {
   it.each([
