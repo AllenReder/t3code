@@ -44,6 +44,17 @@
   inherits: true;
   initial-value: 0;
 }
+/* Only the chat canvas reads its own values; inheriting them would restyle the whole chat. */
+@property --chat-details-panel-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --chat-details-dock-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
@@ -2062,7 +2073,7 @@ html.electron {
 }
 
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  html[data-vibrant-sidebar]:has([data-slot="sidebar-inner"], [data-main-chat]) {
+  html[data-vibrant-sidebar]:is([data-sidebar-shown], [data-main-chat-shown]) {
     /* Without an opaque backing, the blurred image lets sharp sidebar text show through. */
     --sidebar-backdrop-fill: url("#t3-sidebar-backdrop");
 
@@ -2073,8 +2084,8 @@ html.electron {
     }
 
     /* Only the workspace surfaces paint their colors. Even the grain underneath adds opacity. */
-    & body:has([data-main-chat]),
-    & [data-slot="sidebar-inset"]:has(> [data-main-chat]),
+    &[data-main-chat-shown] body,
+    &[data-main-chat-shown] [data-slot="sidebar-inset"],
     & [data-main-chat] {
       background: transparent;
     }
@@ -2139,28 +2150,26 @@ html.electron {
       --chat-header-fill: var(--background);
       --chat-details-header-fill: var(--background);
 
-      & > [data-chat-column]:has([data-chat-canvas][data-details-docked]) {
-        & > [data-chat-header] {
+      & > [data-chat-column][data-details-inline] > [data-chat-header] {
+        background-color: transparent !important;
+        background-image: linear-gradient(
+          to right,
+          var(--chat-header-fill)
+            calc(100% - var(--thread-details-panel-width) * var(--chat-details-dock-progress)),
+          var(--chat-details-header-fill) 0
+        );
+      }
+      & [data-chat-canvas][data-details-docked] {
+        background:
+          linear-gradient(var(--chat-details-fill), var(--chat-details-fill)) right top /
+            var(--chat-details-dock-width) var(--chat-details-dock-bottom) no-repeat,
+          linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) right bottom /
+            var(--chat-details-dock-width) calc(100% - var(--chat-details-dock-bottom)) no-repeat,
+          linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) left top /
+            calc(100% - var(--chat-details-dock-width)) 100% no-repeat;
+        & [data-workspace-area="conversation"],
+        & [data-thread-details-panel="inline"] > [data-thread-details-card] {
           background-color: transparent !important;
-          background-image: linear-gradient(
-            to right,
-            var(--chat-header-fill)
-              calc(100% - var(--thread-details-panel-width) * var(--chat-details-dock-progress)),
-            var(--chat-details-header-fill) 0
-          );
-        }
-        & [data-chat-canvas][data-details-docked] {
-          background:
-            linear-gradient(var(--chat-details-fill), var(--chat-details-fill)) right top /
-              var(--chat-details-dock-width) var(--chat-details-dock-bottom) no-repeat,
-            linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) right bottom /
-              var(--chat-details-dock-width) calc(100% - var(--chat-details-dock-bottom)) no-repeat,
-            linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) left top /
-              calc(100% - var(--chat-details-dock-width)) 100% no-repeat;
-          & [data-workspace-area="conversation"],
-          & [data-thread-details-panel="inline"] > [data-thread-details-card] {
-            background-color: transparent !important;
-          }
         }
       }
     }
@@ -3172,7 +3181,9 @@ code {
       env(safe-area-inset-right) + 0.75rem + var(--chat-lane-inset-end, 0px)
     );
   }
-  [data-chat-column]:has([data-chat-canvas][data-details-open]) {
+  /* ChatView sets these on the column itself. Reading the canvas with :has() would restyle the whole
+     page on every toggle: Tailwind's has-* variants make each :has() change invalidate everything. */
+  [data-chat-column][data-details-open] {
     --chat-details-dock-progress: 1;
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -3222,9 +3233,20 @@ code {
       margin-inline-start: calc(var(--html-preview-lane-left) - var(--timeline-chat-left));
     }
   }
-  /* Stop inheritance here, or every resize step restyles each message. A direct child that reads
-     these variables, like the minimap portal, must be excluded. */
-  .messages-timeline-scroll > :not([data-timeline-minimap-portal]) {
+  /* Stop inheritance here, or every resize or details slide step restyles each message and control.
+     A new inherited variable that changes with them must be added. A direct child that reads these
+     variables, like the minimap portal, must be excluded. */
+  :is(
+      [data-chat-header],
+      .chat-composer-lane,
+      .chat-banner-lane,
+      .chat-scroll-to-bottom,
+      [data-thread-details-panel="inline"],
+      [data-thread-find-bar]
+    )
+    > *,
+  .messages-timeline-scroll > :not([data-timeline-minimap-portal]),
+  [data-timeline-minimap-portal] > * > * {
     --chat-lane-inset-start: initial;
     --chat-lane-inset-end: initial;
     --chat-details-dock-width: initial;
@@ -3233,6 +3255,14 @@ code {
     --timeline-lane-padding: initial;
     --timeline-padding-end: initial;
     --timeline-dock-overlap: initial;
+  }
+  /* A wide HTML preview reads these from its own row, so they pass the boundary above. */
+  [data-timeline-row-kind]:not([data-timeline-row-kind="html-render"]),
+  .html-preview-lane > * {
+    --html-preview-lane-left: initial;
+    --html-preview-lane-width: initial;
+    --html-preview-lane-offset: initial;
+    --timeline-chat-left: initial;
   }
   .chat-scroll-to-bottom,
   .chat-banner-lane {

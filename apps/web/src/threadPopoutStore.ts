@@ -5,6 +5,7 @@ import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { create } from "zustand";
 
 import { isElectron } from "./env";
+import { isWindowSurfaceAttribute } from "./windowSurfaces";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
 import { trackPenPresses } from "./lib/pressPointer";
 
@@ -169,6 +170,7 @@ function mirrorDocumentStyles(child: Document): () => void {
       if (!source.hasAttribute(name)) child.documentElement.removeAttribute(name);
     }
     for (const name of source.getAttributeNames()) {
+      if (isWindowSurfaceAttribute(name)) continue;
       child.documentElement.setAttribute(name, source.getAttribute(name) ?? "");
     }
     child.documentElement.classList.toggle("wco", overlay?.visible === true);

@@ -227,7 +227,7 @@ export function ChatCanvas({
   const { layout } = context;
   const dockedDetails = detailsDock ? placement : null;
   // What makes room for the docked card scales with one progress that transitions on the chat
-  // column when data-details-open flips, so the card, its fill and the chat lane move together.
+  // column (see ChatView's data-details-open), so the card, its fill and the chat lane move together.
   const docked = dockedDetails ? model.resolveDockedLayouts() : null;
   const lerp = (closed: number, open: number) =>
     closed === open
@@ -279,7 +279,6 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
-        data-details-open={detailsCardInlineOpen || undefined}
         data-details-docked={detailsDock ?? undefined}
         data-docked-html-preview={dockedHtmlPreview ? true : undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -295,9 +294,6 @@ export function ChatCanvas({
             "--chat-details-panel-width": `${dockedDetails?.width ?? 0}px`,
             "--chat-details-dock-width":
               "calc(var(--chat-details-panel-width) * var(--chat-details-dock-progress))",
-            "--chat-details-find-inset": dockedDetails
-              ? "calc(1.5rem * var(--chat-details-dock-progress))"
-              : "0px",
             "--chat-details-dock-bottom": `${Math.round(dockedDetails ? dockedDetails.y + dockedDetails.height : 0)}px`,
             ...htmlPreviewLane,
           } as CSSProperties

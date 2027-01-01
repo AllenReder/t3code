@@ -213,6 +213,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { isElectron } from "../env";
+import { mainChatSurfaceRef } from "../windowSurfaces";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { formatAssistantCitationForComposer } from "../composer-logic";
 import {
@@ -4207,12 +4208,15 @@ export default function ChatView(props: ChatViewProps) {
       )}
       {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
       <div
+        ref={embedded || poppedOut ? undefined : mainChatSurfaceRef}
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
           rightPanelMaximized ? "w-0 flex-none" : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
+        data-details-open={(detailsCardThread && threadPanelInlineOpen) || undefined}
+        data-details-inline={threadPanelPresentation === "inline" || undefined}
         style={
           {
             "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",

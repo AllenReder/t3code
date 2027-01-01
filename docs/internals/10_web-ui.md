@@ -23,6 +23,11 @@ Style with Tailwind classes in the component that renders the element.
 - No `style={{ ... }}` or inline `<style>` for static values a class covers. Values computed at
   runtime are fine.
 - Theme-only rules use `@variant dark` and `@variant light`, not `.dark` selectors.
+- Never anchor `:has()` on `html`, `body` or another wrapper of the whole chat. Chromium marks the
+  element as depending on its subtree, and Tailwind's `group-has-*` rules then make every DOM change
+  below it restyle the whole page: over 20 ms per inserted node on a long thread. Set an attribute
+  from the component that owns the state, as
+  [`windowSurfaces.ts`](../../apps/web/src/windowSurfaces.ts) does.
 
 ## Text direction
 
