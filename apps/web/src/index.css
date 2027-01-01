@@ -2087,11 +2087,6 @@ html.electron {
         ) !important;
       }
 
-      /* The docked details panel sits over the conversation surface, which already paints it. */
-      & [data-thread-details-panel="inline"] > [data-thread-details-card] {
-        background-color: transparent !important;
-      }
-
       /* The tab bar and content each paint once. Keep overlays and preview documents opaque. */
       & > [data-preview-panel-mode="inline"] {
         &,
@@ -2113,6 +2108,67 @@ html.electron {
           from var(--toolbar-background) l c h / var(--main-surface-opacity)
         ) !important;
       }
+    }
+
+    /* The docked details column takes the sidebar's alpha and the rest of the chat keeps the main
+       area's. The canvas paints both once, so the column never stacks on the main surface, and the
+       header splits above the column. */
+    html[data-vibrant-sidebar]:is([data-main-surface-opacity], [data-sidebar-surface-opacity])
+      [data-main-chat] {
+      --chat-main-fill: var(--background);
+      --chat-details-fill: var(--background);
+      --chat-header-fill: var(--background);
+      --chat-details-header-fill: var(--background);
+
+      & > [data-chat-column]:has([data-chat-canvas][data-details-docked]) {
+        & > [data-chat-header] {
+          background-color: transparent !important;
+          background-image: linear-gradient(
+            to right,
+            var(--chat-header-fill) calc(100% - var(--thread-details-panel-width)),
+            var(--chat-details-header-fill) 0
+          );
+        }
+        & [data-chat-canvas][data-details-docked] {
+          background:
+            linear-gradient(var(--chat-details-fill), var(--chat-details-fill)) right top /
+              var(--chat-details-dock-width) var(--chat-details-dock-bottom) no-repeat,
+            linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) right bottom /
+              var(--chat-details-dock-width) calc(100% - var(--chat-details-dock-bottom)) no-repeat,
+            linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) left top /
+              calc(100% - var(--chat-details-dock-width)) 100% no-repeat;
+          & [data-workspace-area="conversation"],
+          & [data-thread-details-panel="inline"] > [data-thread-details-card] {
+            background-color: transparent !important;
+          }
+        }
+      }
+    }
+    html[data-vibrant-sidebar][data-theme-id]:is(
+        [data-main-surface-opacity],
+        [data-sidebar-surface-opacity]
+      )
+      [data-main-chat] {
+      --chat-header-fill: var(--toolbar-background);
+      --chat-details-header-fill: var(--toolbar-background);
+    }
+    html[data-vibrant-sidebar][data-main-surface-opacity] [data-main-chat] {
+      --chat-main-fill: oklch(from var(--background) l c h / var(--main-surface-opacity));
+      --chat-header-fill: oklch(from var(--background) l c h / var(--main-surface-opacity));
+    }
+    html[data-vibrant-sidebar][data-main-surface-opacity][data-theme-id] [data-main-chat] {
+      --chat-header-fill: oklch(from var(--toolbar-background) l c h / var(--main-surface-opacity));
+    }
+    html[data-vibrant-sidebar][data-sidebar-surface-opacity] [data-main-chat] {
+      --chat-details-fill: oklch(from var(--background) l c h / var(--sidebar-surface-opacity));
+      --chat-details-header-fill: oklch(
+        from var(--background) l c h / var(--sidebar-surface-opacity)
+      );
+    }
+    html[data-vibrant-sidebar][data-sidebar-surface-opacity][data-theme-id] [data-main-chat] {
+      --chat-details-header-fill: oklch(
+        from var(--toolbar-background) l c h / var(--sidebar-surface-opacity)
+      );
     }
   }
 }
