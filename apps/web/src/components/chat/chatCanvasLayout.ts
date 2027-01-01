@@ -181,13 +181,6 @@ export function resolveChatCanvasLayout({
       }
     }
   }
-  const overlapsDetailsCard = Boolean(
-    frame &&
-    detailsCard &&
-    frame.x < detailsCard.right &&
-    frame.x + frame.width > detailsCard.left &&
-    frame.y < detailsCard.bottom,
-  );
   // A wider HTML preview stays centered on the chat column while that fits, and
   // clear of the details card and a mini player on either side of the chat column.
   const playerOnLeft = frame !== null && frame.x + frame.width + GAP <= chat.left;
@@ -204,5 +197,5 @@ export function resolveChatCanvasLayout({
           width: htmlPreviewWidth,
         }
       : { left: chat.left, width: chat.width };
-  return { chat, htmlPreview, frame, overlapsChat, overlapsDetailsCard };
+  return { chat, htmlPreview, frame, overlapsChat };
 }

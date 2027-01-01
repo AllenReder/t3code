@@ -40,6 +40,26 @@ describe("chat canvas model", () => {
     expect(resolve(1400, 760)).toBe("popover");
   });
 
+  it("ends the docked panel above a preview floating into its column", () => {
+    const model = resolveChatCanvasModel({
+      measurements: measurements(1400),
+      detailsCardMeasurement: { threadRef, width: 280, fullContentHeight: 240 },
+      threadRef,
+      preview: {
+        key: "browser:one",
+        width: 320,
+        position: null,
+        source: { width: 1600, height: 1000 },
+      },
+      detailsCardInlineOpen: true,
+    });
+    const { frame } = model.layout;
+    const placement = model.detailsCardPlacement;
+    if (!frame || !placement) throw new Error("expected a preview beside a docked panel");
+    expect(frame.x + frame.width).toBeGreaterThan(placement.x);
+    expect(placement.y + placement.height).toBe(frame.y - 12);
+  });
+
   it("gives a closed card the presentation it opens in beside a dragged preview", () => {
     const resolve = (detailsCardInlineOpen: boolean, fullContentHeight: number | null = 400) =>
       resolveChatCanvasModel({

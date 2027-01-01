@@ -236,7 +236,6 @@ export function resolveChatCanvasModel({
     width: measurements.detailsCardWidth,
     lane,
     frame: openLayout.frame,
-    overlapsDetailsCard: openLayout.overlapsDetailsCard,
     topInset: detailsCardTopInset,
   });
   const detailsCardMode: ThreadPanelPresentation = detailsCardPlacement ? "inline" : "popover";

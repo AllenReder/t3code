@@ -2,8 +2,9 @@ import type { PreviewMiniPlayerFrame } from "../preview/previewMiniPlayerLayout"
 import { DETAILS_CARD_CLEARANCE } from "./chatCanvasLayout";
 
 export const THREAD_DETAILS_CARD_GAP = 12;
-// Docked to the edge, the panel accepts a narrower chat before falling back to a popover.
-const DOCKED_MIN_CHAT_WIDTH = 440;
+// Docked to the edge, the panel accepts a narrower chat (27.5rem of the 40rem minimum) before
+// falling back to a popover. A ratio keeps the threshold scaling with the interface font size.
+const DOCKED_MIN_CHAT_WIDTH_RATIO = 27.5 / 40;
 
 export function resolveThreadDetailsCardDensity(
   height: number,
@@ -20,7 +21,6 @@ export function resolveThreadDetailsCardLayout({
   width,
   lane,
   frame,
-  overlapsDetailsCard = false,
   topInset = 0,
 }: {
   container: { width: number; height: number };
@@ -30,7 +30,6 @@ export function resolveThreadDetailsCardLayout({
   width: number;
   lane: { padding: number; minChatWidth: number };
   frame: PreviewMiniPlayerFrame | null;
-  overlapsDetailsCard?: boolean;
   topInset?: number;
 }) {
   const gap = THREAD_DETAILS_CARD_GAP;
@@ -38,19 +37,12 @@ export function resolveThreadDetailsCardLayout({
   // The transition ends are sampled once, so a resize mid-animation can leave them
   // wider than the container is now.
   const fitWidth = Math.min(narrowestWidth, container.width);
-  const minChatWidth = Math.min(lane.minChatWidth, DOCKED_MIN_CHAT_WIDTH);
+  const minChatWidth = lane.minChatWidth * DOCKED_MIN_CHAT_WIDTH_RATIO;
   if (fitWidth - width - DETAILS_CARD_CLEARANCE - lane.padding < minChatWidth) return null;
   const y = topInset > 0 ? topInset + gap : 0;
+  // The docked panel fills its column, so a preview floating into the column ends it above.
   const height =
-    overlapsDetailsCard && frame && frame.x + frame.width > x - gap && frame.x < x + width + gap
-      ? Math.min(container.height - y, frame.y - y - gap)
-      : container.height - y;
+    frame && frame.x + frame.width > x - gap ? frame.y - y - gap : container.height - y;
   if (height < 160) return null;
-  return {
-    x,
-    right: 0,
-    width,
-    y,
-    height,
-  } as const;
+  return { x, width, y, height } as const;
 }

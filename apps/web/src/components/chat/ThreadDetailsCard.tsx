@@ -3,6 +3,7 @@ import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import {
   useLayoutEffect,
   useState,
+  type CSSProperties,
   type MouseEventHandler,
   type ReactNode,
   type RefObject,
@@ -159,7 +160,6 @@ export function ThreadDetailsCard({
         mode === "popover" &&
           "dropdown-glass rounded-2xl max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
-      style={placement ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
@@ -203,18 +203,19 @@ export function ThreadDetailsCard({
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
           // Skip the return transition to avoid overlapping the rising preview.
           className={cn(
-            "absolute z-20",
+            "absolute end-0 z-20",
             // Continues the divider up through the chat header to the top of the window.
             "before:pointer-events-none before:absolute before:start-0 before:bottom-full before:h-[calc(var(--chat-header-height)+var(--details-top))] before:w-px before:bg-border/70",
             topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
           )}
-          style={{
-            ["--details-top" as string]: `${placement.y}px`,
-            right: placement.right,
-            top: placement.y,
-            width: placement.width,
-            height,
-          }}
+          style={
+            {
+              "--details-top": `${placement.y}px`,
+              top: placement.y,
+              width: placement.width,
+              height,
+            } as CSSProperties
+          }
           data-density={density}
           data-thread-details-panel="inline"
         >
