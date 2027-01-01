@@ -165,6 +165,7 @@ export function PullRequestDetailGhost({
           other: "pull request",
         },
       )}`}
+      data-panel-layer
       className={cn(
         "flex h-full min-h-0 flex-col overflow-hidden bg-background",
         !seed && "motion-safe:animate-skeleton",
