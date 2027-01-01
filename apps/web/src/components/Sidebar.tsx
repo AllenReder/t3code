@@ -2670,22 +2670,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     dragState === null && sidebarListItems.length + listedDraftIds.length > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
-  const shelfLayoutKey = [
-    profile?.key,
-    workingShelfExpanded,
-    snoozedShelfExpanded,
-    settledShelfExpanded,
-    showEmptyState,
-  ].join(":");
-  const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
+  const layoutKey = [profile?.key, inboxOnly, workingShelfExpanded, showEmptyState].join(":");
+  const shelvesKey = [snoozedShelfExpanded, settledShelfExpanded].join(":");
+  const previousLayoutRef = useRef({ layoutKey, shelvesKey });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
   useLayoutEffect(() => {
     shiftGuardRef.current?.update();
-    // Expanding a shelf or hiding the empty state shifts offsets even for stationary rows.
-    const shelvesUnchanged = previousShelfLayoutKeyRef.current === shelfLayoutKey;
-    previousShelfLayoutKeyRef.current = shelfLayoutKey;
-    listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-  }, [listMotionPass, shelfLayoutKey]);
+    const previous = previousLayoutRef.current;
+    previousLayoutRef.current = { layoutKey, shelvesKey };
+    const animate = listMotionPass.animate && previous.layoutKey === layoutKey;
+    listMotionRef.current?.update(
+      animate && (previous.shelvesKey === shelvesKey ? "rows" : "shelf"),
+    );
+  }, [listMotionPass, layoutKey, shelvesKey]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
@@ -4457,7 +4454,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               count={snoozedThreads.length}
                               toggle={{
                                 expanded: snoozedShelfExpanded,
-                                onToggle: toggleSnoozedShelf,
+                                onToggle: () => {
+                                  listMotionRef.current?.captureShelf();
+                                  toggleSnoozedShelf();
+                                },
                               }}
                             />,
                           );
@@ -4476,7 +4476,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               isDropTarget={dragTargetSection === "settled"}
                               toggle={{
                                 expanded: settledShelfExpanded,
-                                onToggle: toggleSettledShelf,
+                                onToggle: () => {
+                                  listMotionRef.current?.captureShelf();
+                                  toggleSettledShelf();
+                                },
                               }}
                             />,
                           );
