@@ -826,6 +826,10 @@
         <feFlood flood-color="oklch(from var(--sidebar) l c h / 1)" result="sidebar" />
         <feComposite in="SourceGraphic" in2="sidebar" operator="over" />
       </filter>
+      <filter id="t3-composer-backdrop" color-interpolation-filters="sRGB">
+        <feFlood flood-color="oklch(from var(--background) l c h / 1)" result="background" />
+        <feComposite in="SourceGraphic" in2="background" operator="over" />
+      </filter>
     </svg>
     <script type="module" src="/src/bootstrap.ts"></script>
   </body>

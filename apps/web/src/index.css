@@ -470,6 +470,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   );
 }
 
+@utility composer-glass-backdrop {
+  --composer-glass-filter: var(
+    --glass-backdrop-filter,
+    blur(var(--glass-blur)) saturate(var(--glass-saturation)) var(--composer-backdrop-fill,)
+  );
+  -webkit-backdrop-filter: var(--composer-glass-filter);
+  backdrop-filter: var(--composer-glass-filter);
+}
+
 @utility surface-glass {
   background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
   @apply glass-backdrop;
@@ -2085,6 +2094,8 @@ html.electron {
     }
 
     html[data-vibrant-sidebar][data-main-surface-opacity] [data-main-chat] {
+      --composer-backdrop-fill: url("#t3-composer-backdrop");
+
       & > [data-chat-column] [data-workspace-area="conversation"],
       & > [data-chat-column] > [data-chat-header],
       &
