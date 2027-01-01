@@ -74,9 +74,6 @@ export function ThreadDetailsCard({
   const placement = canvas?.detailsCardPlacement ?? null;
   const mode = placement ? "inline" : "popover";
   const topInset = canvas?.detailsCardTopInset ?? 0;
-  const inlineOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
-  );
   const popoverOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "popover"),
   );
@@ -197,9 +194,10 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {placement && canvas?.detailsDock ? (
         <aside
           {...detailsArea}
+          inert={canvas.detailsDock === "closing"}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
           // Skip the return transition to avoid overlapping the rising preview.
           className={cn(
@@ -213,6 +211,8 @@ export function ThreadDetailsCard({
               "--details-top": `${placement.y}px`,
               top: placement.y,
               width: placement.width,
+              // Slides with the progress that makes room for it (see ChatCanvas).
+              translate: "calc((1 - var(--chat-details-dock-progress, 1)) * 100%) 0",
               height,
             } as CSSProperties
           }

@@ -239,11 +239,24 @@ export function resolveChatCanvasModel({
     topInset: detailsCardTopInset,
   });
   const detailsCardMode: ThreadPanelPresentation = detailsCardPlacement ? "inline" : "popover";
+  // Both ends of the docked card's slide, resolved only by the canvas that animates it.
+  const resolveDockedLayouts = () =>
+    detailsCardPlacement && detailsCard
+      ? {
+          closed: detailsCardInlineOpen ? resolveLayout(null) : layout,
+          open: detailsCardInlineOpen
+            ? layout
+            : openCard === detailsCard && openLayout !== layout
+              ? openLayout
+              : resolveLayout(detailsCard),
+        }
+      : null;
   return {
     container,
     lane,
     layout,
     chatLaneInsetEnd,
+    resolveDockedLayouts,
     detailsCardTopInset,
     preferredDetailsCard,
     detailsCardPlacement,

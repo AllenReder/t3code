@@ -37,6 +37,14 @@
   initial-value: 0px;
 }
 
+/* How far the docked Thread Details panel is open, from 0 to 1. It transitions on the chat column so
+   the panel, its fill, the header split and the chat lane slide together (see ChatCanvas). */
+@property --chat-details-dock-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
@@ -2087,11 +2095,6 @@ html.electron {
         ) !important;
       }
 
-      /* The docked details panel sits over the conversation surface, which already paints it. */
-      & [data-thread-details-panel="inline"] > [data-thread-details-card] {
-        background-color: transparent !important;
-      }
-
       /* The tab bar and content each paint once. Keep overlays and preview documents opaque. */
       & > [data-preview-panel-mode="inline"] {
         &,
@@ -2113,6 +2116,68 @@ html.electron {
           from var(--toolbar-background) l c h / var(--main-surface-opacity)
         ) !important;
       }
+    }
+
+    /* The docked details column takes the sidebar's alpha and the rest of the chat keeps the main
+       area's. The canvas paints both once, so the column never stacks on the main surface, and the
+       header splits above the column. */
+    html[data-vibrant-sidebar]:is([data-main-surface-opacity], [data-sidebar-surface-opacity])
+      [data-main-chat] {
+      --chat-main-fill: var(--background);
+      --chat-details-fill: var(--background);
+      --chat-header-fill: var(--background);
+      --chat-details-header-fill: var(--background);
+
+      & > [data-chat-column]:has([data-chat-canvas][data-details-docked]) {
+        & > [data-chat-header] {
+          background-color: transparent !important;
+          background-image: linear-gradient(
+            to right,
+            var(--chat-header-fill)
+              calc(100% - var(--thread-details-panel-width) * var(--chat-details-dock-progress)),
+            var(--chat-details-header-fill) 0
+          );
+        }
+        & [data-chat-canvas][data-details-docked] {
+          background:
+            linear-gradient(var(--chat-details-fill), var(--chat-details-fill)) right top /
+              var(--chat-details-dock-width) var(--chat-details-dock-bottom) no-repeat,
+            linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) right bottom /
+              var(--chat-details-dock-width) calc(100% - var(--chat-details-dock-bottom)) no-repeat,
+            linear-gradient(var(--chat-main-fill), var(--chat-main-fill)) left top /
+              calc(100% - var(--chat-details-dock-width)) 100% no-repeat;
+          & [data-workspace-area="conversation"],
+          & [data-thread-details-panel="inline"] > [data-thread-details-card] {
+            background-color: transparent !important;
+          }
+        }
+      }
+    }
+    html[data-vibrant-sidebar][data-theme-id]:is(
+        [data-main-surface-opacity],
+        [data-sidebar-surface-opacity]
+      )
+      [data-main-chat] {
+      --chat-header-fill: var(--toolbar-background);
+      --chat-details-header-fill: var(--toolbar-background);
+    }
+    html[data-vibrant-sidebar][data-main-surface-opacity] [data-main-chat] {
+      --chat-main-fill: oklch(from var(--background) l c h / var(--main-surface-opacity));
+      --chat-header-fill: oklch(from var(--background) l c h / var(--main-surface-opacity));
+    }
+    html[data-vibrant-sidebar][data-main-surface-opacity][data-theme-id] [data-main-chat] {
+      --chat-header-fill: oklch(from var(--toolbar-background) l c h / var(--main-surface-opacity));
+    }
+    html[data-vibrant-sidebar][data-sidebar-surface-opacity] [data-main-chat] {
+      --chat-details-fill: oklch(from var(--background) l c h / var(--sidebar-surface-opacity));
+      --chat-details-header-fill: oklch(
+        from var(--background) l c h / var(--sidebar-surface-opacity)
+      );
+    }
+    html[data-vibrant-sidebar][data-sidebar-surface-opacity][data-theme-id] [data-main-chat] {
+      --chat-details-header-fill: oklch(
+        from var(--toolbar-background) l c h / var(--sidebar-surface-opacity)
+      );
     }
   }
 }
@@ -3096,6 +3161,14 @@ code {
       env(safe-area-inset-right) + 0.75rem + var(--chat-lane-inset-end, 0px)
     );
   }
+  [data-chat-column]:has([data-chat-canvas][data-details-open]) {
+    --chat-details-dock-progress: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-panel-animations="true"] [data-chat-column] {
+      transition: --chat-details-dock-progress var(--panel-animation-duration) ease-out;
+    }
+  }
   /* A docked details panel covers the canvas edge, so the scroller (and its scrollbar) ends at the
      panel. Whatever of the panel's width the end padding cannot give back is taken from both
      sides, so the centered lane stays where it was. */
@@ -3116,12 +3189,35 @@ code {
     );
     padding-inline-end: max(0px, var(--timeline-padding-end) - var(--chat-details-dock-width, 0px));
   }
+  /* The chat lane's left edge, for a wide HTML preview that slides with the docked details panel.
+     100cqw is the canvas width: the scroller's parent is the size container. */
+  [data-chat-canvas][data-docked-html-preview] .messages-timeline-scroll {
+    --timeline-chat-left: calc(
+      var(--timeline-lane-padding) + var(--chat-lane-inset-start, 0px) +
+        var(--timeline-dock-overlap) +
+        max(
+          0px,
+          (
+              100cqw - var(--chat-details-dock-width, 0px) - var(--chat-timeline-gutter, 0px) -
+                var(--timeline-lane-padding) - var(--chat-lane-inset-start, 0px) -
+                var(--timeline-dock-overlap) -
+                max(0px, var(--timeline-padding-end) - var(--chat-details-dock-width, 0px)) -
+                var(--chat-content-max-width)
+            ) /
+            2
+        )
+    );
+    & .html-preview-lane {
+      margin-inline-start: calc(var(--html-preview-lane-left) - var(--timeline-chat-left));
+    }
+  }
   /* Stop inheritance here, or every resize step restyles each message. A direct child that reads
      these variables, like the minimap portal, must be excluded. */
   .messages-timeline-scroll > :not([data-timeline-minimap-portal]) {
     --chat-lane-inset-start: initial;
     --chat-lane-inset-end: initial;
     --chat-details-dock-width: initial;
+    --chat-details-dock-progress: initial;
     --chat-timeline-gutter: initial;
     --timeline-lane-padding: initial;
     --timeline-padding-end: initial;

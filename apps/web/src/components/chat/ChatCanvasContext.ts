@@ -21,6 +21,8 @@ export const ChatCanvasContext = createContext<{
   preferredDetailsCard: ReturnType<typeof resolveThreadDetailsCardLayout>;
   /** Where the inline card sits now; null when it shows as a popover. */
   detailsCardPlacement: ReturnType<typeof resolveThreadDetailsCardLayout>;
+  /** The docked card's state; it stays "closing" while it slides out. */
+  detailsDock: "open" | "closing" | null;
 } | null>(null);
 
 export const useChatCanvas = () => useContext(ChatCanvasContext);

@@ -60,6 +60,23 @@ describe("chat canvas model", () => {
     expect(placement.y + placement.height).toBe(frame.y - 12);
   });
 
+  it("resolves the same docked slide ends whether the card is open or closing", () => {
+    const ends = (detailsCardInlineOpen: boolean) =>
+      resolveChatCanvasModel({
+        measurements: { ...measurements(1200), maxHtmlPreviewWidth: 1600 },
+        detailsCardMeasurement: null,
+        threadRef,
+        preview: null,
+        detailsCardInlineOpen,
+      }).resolveDockedLayouts();
+    const open = ends(true);
+    expect(open).not.toBeNull();
+    expect(ends(false)).toEqual(open);
+    // A wide HTML preview keeps its left edge while the chat slides beside the card.
+    expect(open?.open.htmlPreview.left).toBe(open?.closed.htmlPreview.left);
+    expect(open?.open.chat.left).toBeLessThan(open?.closed.chat.left ?? 0);
+  });
+
   it("gives a closed card the presentation it opens in beside a dragged preview", () => {
     const resolve = (detailsCardInlineOpen: boolean, fullContentHeight: number | null = 400) =>
       resolveChatCanvasModel({
