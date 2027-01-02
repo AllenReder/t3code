@@ -16,7 +16,8 @@ const WIPE_BLUR_PX = 112;
 const WIPE_REST_FADE_AT = 0.6;
 
 const COMPOSER_SHELL_SELECTOR = '[data-slot="composer-shell"]';
-const EXIT_SELECTOR = '[data-draft-hero-exit], [data-slot="composer-context-strip"]';
+const STRIP_SELECTOR = '[data-slot="composer-context-strip"]';
+const EXIT_SELECTOR = `[data-draft-hero-exit], ${STRIP_SELECTOR}`;
 
 interface HeroPart {
   readonly element: HTMLElement;
@@ -55,6 +56,9 @@ function playHeroExit(
   const still = box("absolute inset-x-0");
   const blur = box("absolute backdrop-blur-sm");
   for (const { element, rect } of parts) {
+    const isStrip = element.matches(STRIP_SELECTOR);
+    // A view transition's picture of the old composer already shows the strip.
+    if (isStrip && !wipes) continue;
     const place = {
       position: "absolute",
       top: `${rect.top - page.top}px`,
@@ -63,7 +67,7 @@ function playHeroExit(
       height: `${rect.height}px`,
     };
     // The strip's container queries and variables come from the shell around it.
-    const shell = element.matches('[data-slot="composer-context-strip"]')
+    const shell = isStrip
       ? overlay.querySelector(COMPOSER_SHELL_SELECTOR)?.cloneNode(false)
       : undefined;
     const placed = (shell ?? element) as HTMLElement;
