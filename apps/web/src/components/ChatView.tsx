@@ -443,6 +443,7 @@ import { ComposerSurface } from "./chat/ComposerSurface";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
+  resolveClaudePromptCache,
   hasDismissedResumeCompaction,
   keptProviderTurns,
   latestProviderTurnTokenUsage,
@@ -1685,11 +1686,12 @@ export default function ChatView(props: ChatViewProps) {
   const selectedProvider = selectedProviderEntry?.driverKind ?? requestedDriverKind;
   const activeProviderInstanceId = selectedProviderEntry?.instanceId ?? null;
   const activeProviderStatus = selectedProviderEntry?.snapshot ?? null;
-  const activeUsageModel =
+  const activeUsageSelection =
     [
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
       activeThread?.modelSelection,
-    ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
+    ].find((selection) => selection?.instanceId === activeProviderInstanceId) ?? null;
+  const activeUsageModel = activeUsageSelection?.model ?? null;
   const conversationProviderStatus =
     providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
     activeProviderStatus;
@@ -4918,6 +4920,23 @@ export default function ChatView(props: ChatViewProps) {
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                   }}
+                  promptCache={
+                    serverProjection
+                      ? resolveClaudePromptCache({
+                          projection: serverProjection,
+                          contextWindow: activeContextWindow,
+                          selection: {
+                            instanceId: activeProviderInstanceId,
+                            model: activeUsageModel,
+                            options: activeUsageSelection?.options,
+                          },
+                          capabilities:
+                            activeProviderStatus?.models.find(
+                              (model) => model.slug === activeUsageModel,
+                            )?.capabilities ?? null,
+                        })
+                      : null
+                  }
                   taskList={detailsTaskList}
                 />
 

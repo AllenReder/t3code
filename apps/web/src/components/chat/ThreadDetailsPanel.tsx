@@ -4,6 +4,7 @@ import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import type { ProjectScript } from "@t3tools/contracts/project";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { ClaudePromptCache } from "@t3tools/client-runtime/state/context-window";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
@@ -23,6 +24,7 @@ import { ThreadRepositorySections } from "./ThreadRepositorySections";
 import { ThreadServersPanel } from "./ThreadServersPanel";
 import {
   ThreadDetailsContext,
+  ThreadDetailsPromptCache,
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
@@ -99,6 +101,8 @@ interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
+  /** Null for another agent, or while Claude has not reported when its cache runs out. */
+  promptCache: ClaudePromptCache | null;
   context: Omit<ComponentProps<typeof ThreadDetailsContext>, "environmentId"> | null;
   taskList: TaskListPlan | null;
 }
@@ -351,6 +355,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               cwd={props.gitCwd}
             />
           ) : null,
+          promptCache:
+            visible.promptCache && props.promptCache ? (
+              <ThreadDetailsPromptCache
+                environmentId={props.environmentId}
+                expiresAtMs={props.promptCache.expiresAtMs}
+                ttlMs={props.promptCache.ttlMs}
+              />
+            ) : null,
           context:
             visible.context && props.context ? (
               <ThreadDetailsContext

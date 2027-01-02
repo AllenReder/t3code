@@ -67,20 +67,45 @@ export function createCodexCompactLimitQuery<R, E>(
   });
 }
 
+// Codex lowers a configured limit to 90% of the raw window, which it does not report. At or below
+// 90% of the smaller window it does report, the configured limit is surely the one in force.
+const CODEX_CERTAIN_LIMIT_SHARE = 0.9;
+
+/**
+ * Measures the context against the point where the agent compacts it, or against the model's window
+ * when that point is unknown, off, or does not fit in the window.
+ */
 export function contextMeter(usage: ContextWindowSnapshot, configured: number | null) {
+  const usedTokens = Math.max(0, usage.usedTokens);
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
-  const used = usage.usedPercentage === null ? null : Math.round(usage.usedPercentage);
-  const reported = usage.autoCompactThreshold ?? null;
-  const threshold = reported ?? configured;
-  // Fill tracks the whole window. Warnings track the first limit the thread will hit.
-  if (maxTokens !== null && threshold !== null && threshold < maxTokens) {
-    return {
-      maxTokens,
-      used,
-      threshold,
-      tick: (threshold / maxTokens) * 100,
-      pressure: (usage.usedTokens / threshold) * 100,
-    };
-  }
-  return { maxTokens, used, threshold: reported, tick: null, pressure: used };
+  const reported = usage.autoCompactThreshold;
+  const candidate =
+    reported ??
+    (configured !== null &&
+    maxTokens !== null &&
+    configured <= maxTokens * CODEX_CERTAIN_LIMIT_SHARE
+      ? configured
+      : null);
+  const threshold =
+    usage.compactsAutomatically !== false &&
+    candidate !== null &&
+    candidate > 0 &&
+    (maxTokens === null || candidate <= maxTokens)
+      ? candidate
+      : null;
+  const limit = threshold ?? maxTokens;
+  const percentOf = (total: number | null) =>
+    total === null ? null : Math.round((usedTokens / total) * 100);
+  const used = percentOf(limit);
+  return {
+    usedTokens,
+    maxTokens,
+    threshold,
+    limit,
+    /** Percent of `limit`; above 100 while a compaction is overdue. */
+    used,
+    fill: used === null ? null : Math.min(100, used),
+    windowUsed: percentOf(maxTokens),
+    untilCompaction: threshold === null ? null : Math.max(0, threshold - usedTokens),
+  };
 }

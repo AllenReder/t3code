@@ -1,3 +1,4 @@
+import type { ModelCapabilities } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   OrchestrationV2ProviderTurn,
@@ -12,6 +13,7 @@ import {
   COMPACTION_SUGGESTION_MIN_TOKENS,
   isClaudeResumeCompactionQuestion,
 } from "@t3tools/shared/claudeCompaction";
+import { getProviderOptionCurrentValue, getProviderOptionDescriptors } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 
 import { resolvePendingHandoff } from "../handoff.ts";
@@ -113,6 +115,7 @@ function isRetiredProviderThreadItem(
 function compactionSnapshot(
   item: CompactionItem,
   maxTokens: number | null,
+  autoCompactThreshold: number | null,
   updatedAt: string,
 ): ContextWindowSnapshot | null {
   const usedTokens = asFiniteNumber(item.afterTokenCount);
@@ -138,7 +141,7 @@ function compactionSnapshot(
     toolUses: null,
     durationMs: null,
     compactsAutomatically: true,
-    autoCompactThreshold: null,
+    autoCompactThreshold,
     cost: null,
     updatedAt,
   };
@@ -170,6 +173,8 @@ export function deriveLatestContextWindowSnapshot(
       return compactionSnapshot(
         latestCompletedCompaction,
         liveUsage?.maxTokens ?? asFiniteNumber(providerThread?.contextUsage?.maxTokens),
+        liveUsage?.autoCompactThreshold ??
+          asFiniteNumber(providerThread?.contextUsage?.autoCompactThreshold),
         compactedAt,
       );
     }
@@ -250,12 +255,117 @@ export function deriveLatestContextWindowSnapshot(
     const snapshot = compactionSnapshot(
       item,
       null,
+      null,
       DateTime.formatIso(item.startedAt ?? item.updatedAt),
     );
     if (snapshot !== null) return snapshot;
   }
 
   return null;
+}
+
+export interface ClaudePromptCache {
+  /** In the host's clock. */
+  readonly expiresAtMs: number;
+  readonly ttlMs: number;
+}
+
+// https://code.claude.com/docs/en/prompt-caching#models-that-keep-cached-context-when-effort-changes
+const KEEPS_CACHE_ACROSS_EFFORT_FROM: Readonly<Record<string, readonly [number, number]>> = {
+  fable: [5, 1],
+  opus: [5, 5],
+  sonnet: [5, 5],
+  haiku: [5, 5],
+};
+
+function keepsCacheAcrossEffort(model: string): boolean {
+  const match = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(model);
+  const from = KEEPS_CACHE_ACROSS_EFFORT_FROM[match?.[1] ?? ""];
+  if (!match || !from) return false;
+  const major = Number(match[2]);
+  return major > from[0] || (major === from[0] && Number(match[3] ?? 0) >= from[1]);
+}
+
+/** The model options that separate one prompt cache from another, in a comparable form. */
+function promptCacheOptions(
+  model: string,
+  options: ModelSelection["options"],
+  capabilities: ModelCapabilities | null,
+): string {
+  const descriptors = getProviderOptionDescriptors({
+    caps: capabilities ?? {},
+    selections: options,
+  });
+  const value = (id: string) => {
+    const descriptor = descriptors.find((candidate) => candidate.id === id);
+    return descriptor === undefined
+      ? options?.find((option) => option.id === id)?.value
+      : getProviderOptionCurrentValue(descriptor);
+  };
+  return JSON.stringify([
+    value("fastMode") === true,
+    value("thinking") !== false,
+    ...(keepsCacheAcrossEffort(model)
+      ? []
+      : [value("effort") ?? null, value("ultracode") === true]),
+  ]);
+}
+
+/**
+ * The prompt cache behind the thread's next message to Claude, or null when Claude has not said
+ * when it runs out. Claude reports an expiry only for a request that wrote to the cache,
+ * so a later report without one means unknown, not the earlier expiry.
+ */
+export function resolveClaudePromptCache(input: {
+  readonly projection: Pick<
+    ThreadStructure,
+    "thread" | "providerThreads" | "providerTurns" | "runs" | "attempts"
+  >;
+  readonly contextWindow: Pick<ContextWindowSnapshot, "updatedAt"> | null;
+  readonly selection: {
+    readonly instanceId: ModelSelection["instanceId"] | null;
+    readonly model: string | null;
+    readonly options?: ModelSelection["options"];
+  };
+  /** Of the selected model, to resolve options left at their default. */
+  readonly capabilities: ModelCapabilities | null;
+}): ClaudePromptCache | null {
+  const { projection, contextWindow, selection, capabilities } = input;
+  const providerThread = projection.providerThreads.find(
+    (thread) => thread.id === projection.thread.activeProviderThreadId,
+  );
+  if (
+    providerThread?.driver !== "claudeAgent" ||
+    providerThread.providerInstanceId !== selection.instanceId
+  ) {
+    return null;
+  }
+  const turns = keptProviderTurns(projection);
+  const usage = latestProviderTurnTokenUsage(turns, null, providerThread);
+  // A compaction after the report replaced the conversation that was cached.
+  if (
+    usage?.promptCacheExpiresAt === undefined ||
+    usage.promptCacheTtlMs === undefined ||
+    contextWindow?.updatedAt !== usage.updatedAt
+  ) {
+    return null;
+  }
+  const turn = turns.findLast((candidate) => candidate.tokenUsage === usage);
+  const runId = projection.attempts.find((attempt) => attempt.id === turn?.runAttemptId)?.runId;
+  const cached = projection.runs.find((run) => run.id === runId)?.modelSelection;
+  if (cached === undefined || selection.model === null) return null;
+  // Claude reports the model without its 1M context suffix.
+  const slug = (model: string) => model.replace(/\[1m\]$/i, "");
+  const model = slug(selection.model);
+  if (
+    slug(turn?.model ?? cached.model) !== model ||
+    promptCacheOptions(model, cached.options, capabilities) !==
+      promptCacheOptions(model, selection.options, capabilities)
+  ) {
+    return null;
+  }
+  const expiresAtMs = Date.parse(usage.promptCacheExpiresAt);
+  return Number.isFinite(expiresAtMs) ? { expiresAtMs, ttlMs: usage.promptCacheTtlMs } : null;
 }
 
 export function hasDismissedResumeCompaction(

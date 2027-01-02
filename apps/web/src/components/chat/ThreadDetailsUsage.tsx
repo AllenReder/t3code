@@ -1,3 +1,4 @@
+import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import { nextPoolReset } from "@t3tools/client-runtime/state/usage";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
@@ -20,10 +21,11 @@ import {
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, LayersIcon, TrendingUpIcon } from "lucide-react";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { ChevronDownIcon, LayersIcon, TimerIcon, TrendingUpIcon } from "lucide-react";
+import { use, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -31,11 +33,16 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useContextMeter } from "../../state/contextMeter";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
-import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import type {
+  ClaudePromptCache,
+  ContextWindowSnapshot,
+} from "@t3tools/client-runtime/state/context-window";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "../../lib/utils";
+import { visibleClock } from "../../lib/visibleClock";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
@@ -44,6 +51,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
+import { HiddenThreadContext } from "./backgroundThread";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
@@ -51,7 +59,6 @@ import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
 } from "./threadDetailsPanelStyles";
-import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   poolSources,
   resolveThreadDetailsLimits,
@@ -172,10 +179,9 @@ export function ThreadDetailsUsage({
   if (!resolved && quotas.length === 0) return null;
 
   return (
-    <ThreadDetailsSection
-      headingId="thread-details-usage-heading"
-      title={gt`Usage limits`}
-      showHeading={false}
+    <div
+      role="group"
+      aria-label={gt`Usage limits`}
       data-thread-details-compact-rows={
         limits?.needsUsageAccess || rows.length === 0 ? true : undefined
       }
@@ -341,7 +347,7 @@ export function ThreadDetailsUsage({
           );
         })}
       </div>
-    </ThreadDetailsSection>
+    </div>
   );
 }
 
@@ -396,6 +402,25 @@ function UsageAccessRow({
 const USAGE_ROW_CLASS =
   "text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]";
 
+/**
+ * Whole seconds until a host-stamped time, and how far the host's clock runs ahead. Keeps ticking at
+ * 0: a later clock reading can show the time has not come yet. Unchanged values do not render.
+ */
+function useHostCountdown(environmentId: EnvironmentId, hostTimeMs: number) {
+  const clock = visibleClock(secondTick, useOwnerWindow());
+  const subscribe = use(HiddenThreadContext) ? () => () => {} : clock.subscribe;
+  const readOffset = () => toServerClock(environmentId, 0);
+  const readSeconds = () =>
+    Math.max(
+      0,
+      Math.floor((hostTimeMs - toServerClock(environmentId, clock.getSnapshot())) / 1000),
+    );
+  return {
+    offsetMs: useSyncExternalStore(subscribe, readOffset, readOffset),
+    secondsLeft: useSyncExternalStore(subscribe, readSeconds, readSeconds),
+  };
+}
+
 const USAGE_BAR_CLASS =
   "relative isolate flex min-h-8 items-center justify-between gap-1 rounded-md px-2 py-1";
 
@@ -439,6 +464,88 @@ function UsageFill({
   );
 }
 
+const METER_ROW_CLASS = cn(
+  USAGE_ROW_CLASS,
+  THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
+  // Matches the panel rows' box (transparent side borders included) so hover edges line up.
+  "group/meter flex cursor-default items-center rounded-lg border-x border-transparent text-xs",
+);
+
+const METER_FILL_CLASS =
+  "group-hover/meter:bg-foreground/[0.02] dark:group-hover/meter:bg-foreground/[0.03]";
+
+/** Counts down in its own component, so the tick renders this row and not the card around it. */
+export function ThreadDetailsPromptCache({
+  environmentId,
+  expiresAtMs,
+  ttlMs,
+}: {
+  readonly environmentId: EnvironmentId;
+} & ClaudePromptCache) {
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  // Turns "tomorrow" into today when midnight passes.
+  const nowMinute = useNowMinute();
+  const { offsetMs, secondsLeft } = useHostCountdown(environmentId, expiresAtMs);
+  const expired = secondsLeft === 0;
+  const fill = Math.min(100, (secondsLeft * 100_000) / ttlMs);
+  const tone = limitTone(fill);
+  const time = formatUpcomingTimestamp(
+    DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs - offsetMs)),
+    timestampFormat,
+    Date.parse(`${nowMinute}:00Z`),
+    undefined,
+    m,
+  );
+  const title = expired
+    ? gt`Prompt cache expired: ${{ time }}`
+    : gt`Prompt cache expires: ${{ time }}`;
+  const detail = expired
+    ? gt`The next message sends the whole conversation again without the cache.`
+    : gt`Each request to Claude renews it.`;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <div
+            role="img"
+            tabIndex={0}
+            // Names the time and not the countdown, which would change the name every second.
+            aria-label={`${title}. ${detail}`}
+            className={METER_ROW_CLASS}
+          />
+        }
+      >
+        <TimerIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+        <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1")}>
+          <UsageFill fill={fill} tone={tone} tick={null} className={METER_FILL_CLASS} />
+          <span className="truncate">{gt({
+            context: "Claude prompt cache row label",
+          })`Prompt cache`}</span>
+          <span
+            className={cn(
+              "ms-auto shrink-0 font-medium tabular-nums",
+              limitValueColor(tone),
+              tone && "light:brightness-85",
+            )}
+          >
+            {expired
+              ? gt({ context: "prompt cache state" })`Expired`
+              : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`}
+          </span>
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side="left" sideOffset={26} describesTrigger={false}>
+        <div className="flex max-w-60 flex-col gap-0.5">
+          <span className="text-foreground">{title}</span>
+          <span className="text-muted-foreground">{detail}</span>
+        </div>
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
 export function ThreadDetailsContext({
   environmentId,
   providerInstanceId,
@@ -448,115 +555,81 @@ export function ThreadDetailsContext({
   readonly providerInstanceId: ProviderInstanceId | null;
   readonly usage: ContextWindowSnapshot;
 }) {
-  const { maxTokens, used, threshold, tick, pressure } = useContextMeter(
-    environmentId,
-    providerInstanceId,
-    usage,
-  );
-  const tone = pressure === null ? null : limitTone(100 - pressure);
+  const { usedTokens, maxTokens, threshold, limit, used, fill, windowUsed, untilCompaction } =
+    useContextMeter(environmentId, providerInstanceId, usage);
+  const tone = used === null ? null : limitTone(100 - used);
   const { inputTokens = null, cachedInputTokens = null, outputTokens = null } = usage;
   const gt = useGT();
   const locale = useFormattingLocale();
-  const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
-  const windowTokens = maxTokens === null ? null : formatContextWindowTokens(maxTokens, locale);
+  const compact = (tokens: number) => formatContextWindowTokens(tokens, locale);
+  const exact = (tokens: number) => tokens.toLocaleString(locale);
   const title =
-    used !== null ? gt`Context: ${{ used }}% used` : gt`Context: ${{ usedTokens }} tokens used`;
-  // NVDA splits browse mode lines at 100 characters, so the spoken details stay shorter than the tooltip.
-  const description = [
-    windowTokens !== null ? gt`${{ used: usedTokens }} of ${{ max: windowTokens }} tokens` : null,
-    inputTokens !== null
-      ? gt`Input: ${{ tokens: formatContextWindowTokens(inputTokens, locale) }}`
-      : null,
-    inputTokens !== null && cachedInputTokens !== null && cachedInputTokens > 0
-      ? gt({
-          context: "input tokens read from the cache",
-        })`Cached: ${{ tokens: formatContextWindowTokens(cachedInputTokens, locale) }}`
-      : null,
-    outputTokens !== null
-      ? gt`Output: ${{ tokens: formatContextWindowTokens(outputTokens, locale) }}`
-      : null,
-    threshold !== null
-      ? gt({
-          context: "token count at which the context is compacted automatically",
-        })`Compacts at ${{ tokens: formatContextWindowTokens(threshold, locale) }}`
-      : null,
-  ].filter((detail) => detail !== null);
+    used === null
+      ? gt`Context: ${{ usedTokens: compact(usedTokens) }} tokens used`
+      : threshold !== null
+        ? gt`Context: ${{ used }}% of the auto-compact limit used`
+        : gt`Context: ${{ used }}% used`;
+  const describe = (format: (tokens: number) => string) =>
+    [
+      gt`Used: ${{ tokens: format(usedTokens) }} tokens`,
+      threshold !== null ? gt`Auto-compacts at: ${{ tokens: format(threshold) }} tokens` : null,
+      untilCompaction !== null
+        ? gt`Left before compaction: ${{ tokens: format(untilCompaction) }} tokens`
+        : null,
+      maxTokens !== null
+        ? gt`Model window: ${{ tokens: format(maxTokens) }} tokens (${{ percent: windowUsed }}% used)`
+        : null,
+      inputTokens !== null
+        ? cachedInputTokens !== null && cachedInputTokens > 0
+          ? gt`Input: ${{ tokens: format(inputTokens) }}, ${{ cached: format(cachedInputTokens) }} cached`
+          : gt`Input: ${{ tokens: format(inputTokens) }}`
+        : null,
+      outputTokens !== null ? gt`Output: ${{ tokens: format(outputTokens) }}` : null,
+    ].filter((detail) => detail !== null);
   return (
-    <ThreadDetailsSection
-      headingId="thread-details-context-heading"
-      title={gt`Context window`}
-      showHeading={false}
-    >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <div
-              role="img"
-              tabIndex={0}
-              aria-label={[title, ...description].join(". ")}
-              // Matches the panel rows' box (transparent side borders included) so hover edges line up.
-              className={cn(
-                USAGE_ROW_CLASS,
-                THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS,
-                "group/context flex cursor-default items-center rounded-lg border-x border-transparent text-xs",
-              )}
-            />
-          }
-        >
-          <LayersIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
-          <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1 flex-wrap gap-y-0")}>
-            {used !== null ? (
-              <UsageFill
-                fill={used}
-                tone={tone}
-                tick={tick}
-                className="group-hover/context:bg-foreground/[0.02] dark:group-hover/context:bg-foreground/[0.03]"
-              />
-            ) : null}
-            <span className="truncate">{gt({
-              context: "context window row label",
-            })`Context`}</span>
-            <span className="ms-auto inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
-              <span dir="ltr">
-                {windowTokens !== null ? `${usedTokens} / ${windowTokens}` : usedTokens}
-              </span>
-              {used !== null ? (
-                <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
-                  {used}%
-                </span>
-              ) : null}
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <div
+            role="img"
+            tabIndex={0}
+            // NVDA splits browse mode lines at 100 characters, so the spoken numbers are the short ones.
+            aria-label={[title, ...describe(compact)].join(". ")}
+            className={METER_ROW_CLASS}
+          />
+        }
+      >
+        <LayersIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+        <span className={cn(USAGE_BAR_CLASS, "min-w-0 flex-1 flex-wrap gap-y-0")}>
+          {fill !== null ? (
+            <UsageFill fill={fill} tone={tone} tick={null} className={METER_FILL_CLASS} />
+          ) : null}
+          <span className="truncate">{gt({
+            context: "context window row label",
+          })`Context`}</span>
+          <span className="ms-auto inline-flex shrink-0 items-center gap-2 font-medium tabular-nums">
+            <span dir="ltr">
+              {limit !== null ? `${compact(usedTokens)} / ${compact(limit)}` : compact(usedTokens)}
             </span>
+            {used !== null ? (
+              <span className={cn(limitValueColor(tone), tone && "light:brightness-85")}>
+                {used}%
+              </span>
+            ) : null}
           </span>
-        </TooltipTrigger>
-        <TooltipPopup side="left" sideOffset={26} describesTrigger={false}>
-          <div className="flex flex-col gap-0.5">
-            <span className="text-foreground">{title}</span>
-            {maxTokens !== null ? (
-              <span className="text-muted-foreground">
-                {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
-              </span>
-            ) : null}
-            {inputTokens !== null ? (
-              <span className="text-muted-foreground">
-                {cachedInputTokens !== null && cachedInputTokens > 0
-                  ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
-                  : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
-              </span>
-            ) : null}
-            {outputTokens !== null ? (
-              <span className="text-muted-foreground">
-                {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
-              </span>
-            ) : null}
-            {threshold !== null ? (
-              <span className="text-muted-foreground">
-                {gt`Compacts automatically at about ${{ tokens: threshold.toLocaleString(locale) }} tokens.`}
-              </span>
-            ) : null}
-          </div>
-        </TooltipPopup>
-      </Tooltip>
-    </ThreadDetailsSection>
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side="left" sideOffset={26} describesTrigger={false}>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-foreground">{title}</span>
+          {describe(exact).map((detail) => (
+            <span key={detail} className="text-muted-foreground">
+              {detail}
+            </span>
+          ))}
+        </div>
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 
