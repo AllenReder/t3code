@@ -2026,7 +2026,12 @@ export default function ChatView(props: ChatViewProps) {
     hasWorktreeSetupCard: worktreeSetup !== null,
   });
   const homeOverviewFocused = useHomeOverviewFocused();
-  const hasHomeOverview = isDraftHeroState && routeKind === "draft" && !embedded && !poppedOut;
+  const hasHomeOverview =
+    isDraftHeroState &&
+    routeKind === "draft" &&
+    !embedded &&
+    !poppedOut &&
+    activeProjectRef !== null;
   const showsHomeCards = hasHomeOverview && !homeOverviewFocused;
   const {
     transitionGroupRef: draftHeroTransitionGroupRef,

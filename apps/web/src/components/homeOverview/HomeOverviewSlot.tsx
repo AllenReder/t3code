@@ -12,7 +12,7 @@ const HomeOverview = lazyPanel(() => import("./HomeOverview"));
 /** What sits below the new-thread composer: the cards, or in focus mode the way back to them. */
 export function HomeOverviewSlot(props: {
   readonly focused: boolean;
-  readonly projectRef: ScopedProjectRef | null;
+  readonly projectRef: ScopedProjectRef;
 }) {
   const gt = useGT();
   // Each toggle removes the button that was pressed, so its counterpart takes the focus over.

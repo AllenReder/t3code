@@ -16,7 +16,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import { reportedScheduledRunStatus, type ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type {
   ThreadPullRequestLink,
@@ -32,6 +32,8 @@ import {
 } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 
+import { hasPlanReadyPrompt } from "../Sidebar.logic";
+
 type Thread = EnvironmentThreadShell;
 
 /** In order of urgency: what blocks an agent first, then what stopped on its own. */
@@ -40,6 +42,7 @@ const ATTENTION_KINDS = [
   "input",
   "action",
   "request",
+  "plan",
   "failed",
   "limited",
   "interrupted",
@@ -73,12 +76,13 @@ const inScope = (
 
 /**
  * A run that ended early without the user asking it to, such as on a provider crash, since the
- * last visit. A run stopped by hand needs no attention.
+ * last visit. A thread never opened counts, as it does for a failure: a scheduled run or an agent
+ * can start one in the background. A run stopped by hand needs no attention.
  */
 function hasUnseenInterruption(thread: Thread): boolean {
   const run = thread.latestRun;
   if (run?.status !== "interrupted" || thread.source.latestRunStopRequested === true) return false;
-  return thread.lastVisitedAt != null && time(run.completedAt) > time(thread.lastVisitedAt);
+  return !thread.lastVisitedAt || time(run.completedAt) > time(thread.lastVisitedAt);
 }
 
 function attentionOf(thread: Thread): AttentionRow | null {
@@ -95,9 +99,14 @@ function attentionOf(thread: Thread): AttentionRow | null {
   const stopped =
     status === "failed" || status === "limited"
       ? status
-      : status === "ready" && hasUnseenInterruption(thread)
-        ? "interrupted"
-        : null;
+      : status !== "ready"
+        ? null
+        : hasUnseenInterruption(thread)
+          ? "interrupted"
+          : // Unlike a result, a plan keeps waiting once it has been read.
+            hasPlanReadyPrompt(thread)
+            ? "plan"
+            : null;
   return stopped && { thread, kind: stopped, since: thread.latestRun?.completedAt ?? null };
 }
 
@@ -127,8 +136,9 @@ export function classifyHomeThreads(
     else if (hasUnseenCompletion(thread)) completed.push(thread);
   }
   const rank = (row: AttentionRow) => ATTENTION_KINDS.indexOf(row.kind);
-  // The request that has waited longest comes first; of the stopped threads, the latest.
-  const order = (row: AttentionRow) => (rank(row) < 4 ? 1 : -1) * time(row.since);
+  // What has waited longest comes first; of the stopped threads, the latest.
+  const order = (row: AttentionRow) =>
+    (rank(row) < ATTENTION_KINDS.indexOf("failed") ? 1 : -1) * time(row.since);
   return {
     attention: attention.sort(
       (left, right) => rank(left) - rank(right) || order(left) - order(right),
@@ -154,6 +164,9 @@ export function latestActivity(
     switch (item.type) {
       case "assistant_message":
         if (item.text.trim()) return item.text;
+        break;
+      case "proposed_plan":
+        if (item.markdown.trim()) return item.markdown;
         break;
       case "user_input_request":
         if (item.questions[0]) return item.questions[0].question;
@@ -243,24 +256,37 @@ export interface HomePullRequest {
   readonly readiness: PullRequestReadiness;
 }
 
-/** Open pull requests linked to listed threads, one row each. Settled threads count: the PR is open. */
+/**
+ * Open pull requests linked to listed threads, one row each. Settled threads count: the PR is open.
+ * Every link's snapshot is compared first, including those that get no row, so one machine's stale
+ * copy cannot bring back a pull request that another has seen merged.
+ */
 export function collectHomePullRequests(
   threads: ReadonlyArray<Thread>,
   scope: ReadonlySet<string> | null,
 ): ReadonlyArray<HomePullRequest> {
+  const latest = new Map<string, ThreadPullRequestSnapshot>();
+  for (const { snapshot, ...link } of threads.flatMap(threadPullRequestsOf)) {
+    const key = threadPullRequestKeyOf(link);
+    const held = latest.get(key);
+    if (snapshot !== null && (!held || time(snapshot.syncedAt) > time(held.syncedAt))) {
+      latest.set(key, snapshot);
+    }
+  }
   const rows = new Map<string, HomePullRequest>();
   for (const thread of threads) {
     if (thread.archivedAt !== null || !inScope(thread, scope)) continue;
     for (const link of visibleThreadPullRequests(threadPullRequestsOf(thread))) {
-      if (link.snapshot !== null && link.snapshot.state !== "open") continue;
       const key = threadPullRequestKeyOf(link);
+      const snapshot = latest.get(key) ?? null;
+      if (snapshot !== null && snapshot.state !== "open") continue;
       const held = rows.get(key);
-      const shown = held && syncedAt(held.link) >= syncedAt(link) ? held.link : link;
+      if (held && lastRunAt(held.thread) >= lastRunAt(thread)) continue;
       rows.set(key, {
         key,
-        link: shown,
-        thread: held && lastRunAt(held.thread) >= lastRunAt(thread) ? held.thread : thread,
-        readiness: pullRequestReadiness(shown.snapshot),
+        link: { ...link, snapshot },
+        thread,
+        readiness: pullRequestReadiness(snapshot),
       });
     }
   }
@@ -272,7 +298,6 @@ export function collectHomePullRequests(
   );
 }
 
-const syncedAt = (link: ThreadPullRequestLink) => time(link.snapshot?.syncedAt);
 const lastRunAt = (thread: Thread) => time(thread.latestRun?.requestedAt ?? thread.createdAt);
 
 export interface HomeScheduledTask {
@@ -280,6 +305,16 @@ export interface HomeScheduledTask {
   readonly environmentId: EnvironmentId;
   readonly task: ScheduledTask;
   readonly timeZone: string | undefined;
+}
+
+/**
+ * Whether starting the task by hand would run it twice. The server refuses a repeat only for its
+ * own schedule, and reports a run as succeeded once its message is sent, before the turn ends.
+ * `requested` is the task's `updatedAt` when this client asked for a run, until the list moves on.
+ */
+export function isScheduledRunUnderWay(task: ScheduledTask, requested: string | null): boolean {
+  const status = reportedScheduledRunStatus(task);
+  return status === "running" || status === "queued" || requested === task.updatedAt;
 }
 
 /** What failed last, then what runs next. Paused and blocked tasks close the list. */

@@ -1,10 +1,9 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type Msg, msg, useGT, useMessages } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
-import { memo, type MouseEvent } from "react";
+import { memo } from "react";
 
-import { useOpenLink } from "../../browser/useOpenLink";
-import { useOpenChangeRequestLink } from "../../lib/openPullRequestLink";
+import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
 import {
   PullRequestReviewDecisionGlyph,
@@ -43,18 +42,14 @@ export const HomePullRequestRow = memo(function HomePullRequestRow({
   const gt = useGT();
   const m = useMessages();
   const openThread = useOpenHomeThread();
-  const openChangeRequest = useOpenChangeRequestLink();
+  // Without a thread: this page is not one, so a browser tab opened in one would go unseen.
+  const openPrLink = useOpenPrLink();
   const { link, thread, readiness } = pullRequest;
   const threadRef = scopeThreadRef(thread.environmentId, thread.id);
-  const openLink = useOpenLink(threadRef);
   const { snapshot } = link;
   const checks = snapshot?.checksState
     ? pullRequestChecksStatePresentation(snapshot.checksState, m)
     : null;
-  const open = (event: MouseEvent<HTMLElement>) => {
-    if (openChangeRequest(event, link.url, undefined, thread.environmentId)) return;
-    void openLink(link.url, { event }).catch((cause: unknown) => console.error(cause));
-  };
   return (
     <HomeOverviewRow
       icon={
@@ -65,7 +60,7 @@ export const HomePullRequestRow = memo(function HomePullRequestRow({
         )
       }
       title={snapshot?.title ?? thread.title}
-      onOpen={open}
+      onOpen={(event) => openPrLink(event, link.url)}
       trailing={
         <span className="relative z-10 flex items-center gap-1.5">
           {checks ? (

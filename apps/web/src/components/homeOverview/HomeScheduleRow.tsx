@@ -7,7 +7,7 @@ import {
 import { reportedScheduledRunStatus } from "@t3tools/contracts/scheduledTask";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { PlayIcon } from "lucide-react";
+import { MoreHorizontalIcon, PlayIcon } from "lucide-react";
 import { memo, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -17,9 +17,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { RelativeTime } from "../RelativeTime";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { scheduleLabel } from "../settings/scheduledTasksSettings.logic";
+import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { HomeOverviewRow, HomeRowAction } from "./HomeOverviewRow";
-import type { HomeScheduledTask } from "./homeOverview.logic";
+import { HomeOverviewRow, HomePlace } from "./HomeOverviewRow";
+import { type HomeScheduledTask, isScheduledRunUnderWay } from "./homeOverview.logic";
 
 const RUN_STATUS = {
   never: { label: msg("Never run"), dot: "bg-muted-foreground/40" },
@@ -37,10 +39,8 @@ const RUN_STATUS = {
 
 export const HomeScheduleRow = memo(function HomeScheduleRow({
   item,
-  place,
 }: {
   readonly item: HomeScheduledTask;
-  readonly place: string;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -52,12 +52,19 @@ export const HomeScheduleRow = memo(function HomeScheduleRow({
     label: "home overview run now",
   });
   const [starting, setStarting] = useState(false);
+  // Held after the reply too, since the list can report the run later than the reply does.
+  const [requested, setRequested] = useState<string | null>(null);
+  const underWay = starting || isScheduledRunUnderWay(task, requested);
   const status = reportedScheduledRunStatus(task);
   const runNow = async () => {
+    if (underWay || !canRun) return;
+    setRequested(task.updatedAt);
     setStarting(true);
     const result = await runTask({ environmentId, input: { id: task.id } });
     setStarting(false);
-    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
+    if (result._tag !== "Failure") return;
+    setRequested(null);
+    if (isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
     toastManager.add(
       stackedThreadToast({
@@ -102,22 +109,51 @@ export const HomeScheduleRow = memo(function HomeScheduleRow({
           {" · "}
           {scheduleLabel(task.schedule, timestampFormat, timeZone, task.nextRunAt, m)}
           {" · "}
-          <bdi>{place}</bdi>
+          <HomePlace environmentId={environmentId} projectId={task.projectId} />
         </>
       }
       detail={task.blockedByPolicy ?? (status === "failed" ? task.lastRunError : null)}
       actions={
         // Webhook tasks need a request from their URL.
         task.schedule.type === "webhook" ? null : (
-          <HomeRowAction
-            label={gt`Run ${{ title: task.title }} now`}
-            disabled={!canRun || starting || task.lastRunStatus === "running"}
-            onClick={() => void runNow()}
-          >
-            <PlayIcon />
-          </HomeRowAction>
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt`Actions for ${{ title: task.title }}`}
+                />
+              }
+            >
+              <MoreHorizontalIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem disabled={!canRun || underWay} onClick={() => void runNow()}>
+                <PlayIcon />
+                <T>Run now</T>
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
         )
       }
     />
   );
 });
+
+/** Which machines' tasks are missing above, so a failed read never passes for an empty list. */
+export function HomeScheduleFooter(props: { readonly notices: ReadonlyArray<string> }) {
+  if (props.notices.length === 0) return null;
+  return (
+    <div
+      role="status"
+      className="border-t border-border/50 px-3 py-1.5 text-xs text-muted-foreground"
+    >
+      {props.notices.map((notice) => (
+        <p key={notice} className="py-0.5 break-words" dir="auto">
+          {notice}
+        </p>
+      ))}
+    </div>
+  );
+}

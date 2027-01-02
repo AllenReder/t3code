@@ -5,12 +5,14 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatModelSlugName } from "@t3tools/shared/model";
+import * as Option from "effect/Option";
 import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon, FolderGit2Icon, GitBranchIcon } from "lucide-react";
 import { memo, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { tickLiveDuration } from "../../lib/tickTextContent";
+import { useEnvironmentConnected } from "../../state/environments";
 import { childThreadApprovalsAtom, environmentThreadDetails } from "../../state/threads";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { ChildApproval, ChildThreadApprovals } from "../chat/ChildThreadApprovals";
@@ -23,6 +25,7 @@ import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import {
   HomeOverviewRow,
+  HomePlace,
   HomeRowAction,
   HomeThreadActions,
   useOpenHomeThread,
@@ -39,11 +42,29 @@ const latestActivityLine = (rows: Parameters<typeof latestActivity>[0]): string 
   return text === null ? null : markdownPlainText(text.slice(0, 1_000)).slice(0, 400) || null;
 };
 
+/** Stands in for a thread's details until they arrive, and says so when they will not. */
+function ThreadLoading(props: { readonly threadRef: ScopedThreadRef; readonly label: string }) {
+  const connected = useEnvironmentConnected(props.threadRef.environmentId);
+  const failed = useAtomValue(
+    environmentThreadDetails.stateAtom(props.threadRef),
+    ({ status, error }) => status === "deleted" || Option.isSome(error),
+  );
+  if (!connected) return <T>This machine is not connected, so nothing can be loaded yet.</T>;
+  if (failed) return <T>Could not load this thread</T>;
+  return (
+    <span className="flex items-center gap-2">
+      <Spinner size="sm" />
+      {props.label}
+    </span>
+  );
+}
+
 /**
  * The thread's latest line. Shells carry no message text, so this opens the thread's own stream,
  * and only while its row is unfolded.
  */
 function LatestActivity({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+  const gt = useGT();
   const loaded = useAtomValue(environmentThreadDetails.threadAtom(threadRef), (it) => it !== null);
   const text = useAtomValue(
     environmentThreadDetails.visibleTurnItemsAtom(threadRef),
@@ -51,7 +72,12 @@ function LatestActivity({ threadRef }: { readonly threadRef: ScopedThreadRef }) 
   );
   return (
     <p className="mt-1 line-clamp-4 ps-6 text-foreground/80" dir="auto">
-      {text ?? (loaded ? <T>Nothing from the agent yet.</T> : <Spinner size="sm" />)}
+      {text ??
+        (loaded ? (
+          <T>Nothing from the agent yet.</T>
+        ) : (
+          <ThreadLoading threadRef={threadRef} label={gt`Loading…`} />
+        ))}
     </p>
   );
 }
@@ -90,11 +116,8 @@ const STOPPED = {
 
 export const HomeAttentionRow = memo(function HomeAttentionRow({
   row,
-  place,
 }: {
   readonly row: AttentionRow;
-  /** The thread's project, with its machine when there are several. */
-  readonly place: string;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -116,7 +139,7 @@ export const HomeAttentionRow = memo(function HomeAttentionRow({
         <>
           {status ? <span className={status.colorClass}>{m(status.label)}</span> : null}
           {" · "}
-          <bdi>{place}</bdi>
+          <HomePlace environmentId={thread.environmentId} projectId={thread.projectId} />
         </>
       }
       detail={stopped ? thread.runtime?.lastError : null}
@@ -158,16 +181,14 @@ function PendingApprovals({
   readonly threadRef: ScopedThreadRef;
   readonly title: string;
 }) {
+  const gt = useGT();
   const openThread = useOpenHomeThread();
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const children = useAtomValue(childThreadApprovalsAtom(threadRef));
   const approvals = requests?.approvals ?? [];
   if (approvals.length === 0 && children.length === 0) {
     return requests === null ? (
-      <span className="flex items-center gap-2">
-        <Spinner size="sm" />
-        <T>Loading the request…</T>
-      </span>
+      <ThreadLoading threadRef={threadRef} label={gt`Loading the request…`} />
     ) : (
       <T>Open the thread to answer this request.</T>
     );
@@ -225,10 +246,8 @@ function RunningWaitText({ thread }: { readonly thread: Thread }) {
 
 export const HomeRunningRow = memo(function HomeRunningRow({
   thread,
-  place,
 }: {
   readonly thread: Thread;
-  readonly place: string;
 }) {
   const m = useMessages();
   const locale = useLocale();
@@ -274,7 +293,7 @@ export const HomeRunningRow = memo(function HomeRunningRow({
           ) : null}
           {effort ? `${modelLabel} ${effort}` : modelLabel}
           {" · "}
-          <bdi>{place}</bdi>
+          <HomePlace environmentId={thread.environmentId} projectId={thread.projectId} />
           {branch ? (
             <span dir="ltr">
               {" · "}
@@ -292,10 +311,8 @@ export const HomeRunningRow = memo(function HomeRunningRow({
 
 export const HomeCompletedRow = memo(function HomeCompletedRow({
   thread,
-  place,
 }: {
   readonly thread: Thread;
-  readonly place: string;
 }) {
   const m = useMessages();
   const openThread = useOpenHomeThread();
@@ -316,7 +333,7 @@ export const HomeCompletedRow = memo(function HomeCompletedRow({
               {" · "}
             </>
           ) : null}
-          <bdi>{place}</bdi>
+          <HomePlace environmentId={thread.environmentId} projectId={thread.projectId} />
         </>
       }
       actions={

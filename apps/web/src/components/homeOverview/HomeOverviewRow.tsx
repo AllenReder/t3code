@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon } from "lucide-react";
@@ -16,6 +16,8 @@ import { type MouseEvent, type ReactNode, useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useThreadActions } from "../../hooks/useThreadActions";
+import { useProject } from "../../state/entities";
+import { useEnvironmentIdentities } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { textDirection } from "../../textDirection";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -28,6 +30,17 @@ export function useOpenHomeThread() {
   const navigate = useNavigate();
   return (ref: ScopedThreadRef) =>
     void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+}
+
+/** A row's project, and its machine when more than one is known. */
+export function HomePlace(props: ScopedProjectRef) {
+  const project = useProject(props);
+  const machines = useEnvironmentIdentities();
+  const machine =
+    machines.length > 1
+      ? machines.find(({ environmentId }) => environmentId === props.environmentId)?.label
+      : undefined;
+  return <bdi>{[project?.title, machine].filter(Boolean).join(" · ")}</bdi>;
 }
 
 /** One line of a card. The title opens the row's subject, and the whole row is its target. */

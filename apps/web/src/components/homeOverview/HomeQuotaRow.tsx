@@ -1,4 +1,8 @@
-import { paceRemainingPercent, remainingPercent } from "@t3tools/shared/usageLimits";
+import {
+  paceRemainingPercent,
+  remainingPercent,
+  usageLimitDisplayPercent,
+} from "@t3tools/shared/usageLimits";
 import { formatResetsIn, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { useGT, useMessages } from "gt-react";
@@ -6,6 +10,7 @@ import { ChevronDownIcon, GaugeIcon, RefreshCwIcon } from "lucide-react";
 import { memo, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { useUsageLimits } from "../../state/usage";
 import { RelativeTime } from "../RelativeTime";
@@ -24,6 +29,14 @@ const toneOf = (left: number) =>
     : left <= LOW_PERCENT
       ? "text-warning-foreground"
       : "text-foreground/80";
+
+/** A window's share, as used or as left, whichever the user reads limits by. */
+function LimitPercent({ left }: { readonly left: number }) {
+  const gt = useGT();
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const percent = usageLimitDisplayPercent(left, showUsed);
+  return showUsed ? gt`${{ used: percent }}% used` : gt`${{ remaining: percent }}% left`;
+}
 
 function WindowRow({
   window,
@@ -47,9 +60,7 @@ function WindowRow({
         <UsageLimitBar bar={bar} color={color} />
       </span>
       <span className={cn("text-end tabular-nums", toneOf(left))}>
-        {bar.showUsed
-          ? gt`${{ used: bar.displayed }}% used`
-          : gt`${{ remaining: bar.displayed }}% left`}
+        <LimitPercent left={left} />
       </span>
       <span className="text-end tabular-nums">
         {formatResetsIn(window, now, m) ?? gt`Reset time unknown`}
@@ -111,7 +122,9 @@ export const HomeQuotaRow = memo(function HomeQuotaRow({
                 : gt({ context: "little of a provider limit is left" })`Running low`}
             </span>
           ) : folded && left !== null ? (
-            <span className="tabular-nums">{gt`${{ remaining: left }}% left`}</span>
+            <span className="tabular-nums">
+              <LimitPercent left={left} />
+            </span>
           ) : null}
           <ChevronDownIcon
             aria-hidden

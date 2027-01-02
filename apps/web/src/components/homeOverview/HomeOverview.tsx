@@ -16,6 +16,8 @@ import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { useSidebarProfiles } from "../../sidebarProfiles";
+import { useUiStateStore } from "../../uiStateStore";
 import { Button } from "../ui/button";
 import {
   Menu,
@@ -33,7 +35,7 @@ import { usePortalContainer } from "../ui/portal-container";
 import { HomeOverviewCard, homeCardLabel, setHomeCardVisible } from "./HomeOverviewCard";
 import { HomePullRequestRow } from "./HomePullRequestRow";
 import { HomeQuotaFooter, HomeQuotaRow } from "./HomeQuotaRow";
-import { HomeScheduleRow } from "./HomeScheduleRow";
+import { HomeScheduleFooter, HomeScheduleRow } from "./HomeScheduleRow";
 import { HomeAttentionRow, HomeCompletedRow, HomeRunningRow } from "./HomeThreadRows";
 import { homeThreadKey } from "./homeOverview.logic";
 import {
@@ -52,11 +54,13 @@ interface CardContent {
   readonly count: number;
   readonly renderRow: (index: number) => ReactNode;
   readonly footer?: ReactNode;
+  /** Something could not be read, which the footer explains; a card then shows without rows. */
+  readonly incomplete?: boolean;
 }
 
 /** The new-thread page's cards, below the composer. Mounted only while they are on show. */
 export default function HomeOverview(props: {
-  readonly projectRef: ScopedProjectRef | null;
+  readonly projectRef: ScopedProjectRef;
   /** The overview was just brought back by its button, which is gone. */
   readonly takesFocus: boolean;
   readonly onHide: () => void;
@@ -65,20 +69,16 @@ export default function HomeOverview(props: {
   const m = useMessages();
   const layout = useHomeOverviewLayout();
   const data = useHomeOverviewData(layout, props.projectRef);
-  const { placeOf } = data;
+  const disconnected = data.schedulesDisconnected
+    ? gt`Not connected: ${{ environments: data.schedulesDisconnected }}`
+    : null;
 
   const content: Record<HomeOverviewCardId, CardContent> = {
     attention: {
       count: data.attention.length,
       renderRow: (index) => {
         const row = data.attention[index]!;
-        return (
-          <HomeAttentionRow
-            key={homeThreadKey(row.thread)}
-            row={row}
-            place={placeOf(row.thread.environmentId, row.thread.projectId)}
-          />
-        );
+        return <HomeAttentionRow key={homeThreadKey(row.thread)} row={row} />;
       },
     },
     quota: {
@@ -94,31 +94,20 @@ export default function HomeOverview(props: {
         );
       },
       footer: <HomeQuotaFooter checkedAt={data.limitsCheckedAt} notices={data.limitNotices} />,
+      incomplete: data.limitNotices.length > 0,
     },
     running: {
       count: data.running.length,
       renderRow: (index) => {
         const thread = data.running[index]!;
-        return (
-          <HomeRunningRow
-            key={homeThreadKey(thread)}
-            thread={thread}
-            place={placeOf(thread.environmentId, thread.projectId)}
-          />
-        );
+        return <HomeRunningRow key={homeThreadKey(thread)} thread={thread} />;
       },
     },
     completed: {
       count: data.completed.length,
       renderRow: (index) => {
         const thread = data.completed[index]!;
-        return (
-          <HomeCompletedRow
-            key={homeThreadKey(thread)}
-            thread={thread}
-            place={placeOf(thread.environmentId, thread.projectId)}
-          />
-        );
+        return <HomeCompletedRow key={homeThreadKey(thread)} thread={thread} />;
       },
     },
     pullRequests: {
@@ -132,19 +121,24 @@ export default function HomeOverview(props: {
       count: data.schedules.length,
       renderRow: (index) => {
         const item = data.schedules[index]!;
-        return (
-          <HomeScheduleRow
-            key={item.key}
-            item={item}
-            place={placeOf(item.environmentId, item.task.projectId)}
-          />
-        );
+        return <HomeScheduleRow key={item.key} item={item} />;
       },
+      footer: (
+        <HomeScheduleFooter
+          notices={[
+            ...(data.schedulesFailed
+              ? [gt`Could not load scheduled tasks: ${{ environments: data.schedulesFailed }}`]
+              : []),
+            ...(disconnected ? [disconnected] : []),
+          ]}
+        />
+      ),
+      incomplete: data.schedulesFailed !== "",
     },
   };
-  // An account whose limits could not be read is worth a card too: it says why.
   const isEmpty = (id: HomeOverviewCardId) =>
-    content[id].count === 0 && !(id === "quota" && data.limitNotices.length > 0);
+    content[id].count === 0 && content[id].incomplete !== true;
+  const isLoading = (id: HomeOverviewCardId) => id === "schedules" && data.schedulesLoading;
   const shown = layout.cards.filter(({ id, visible }) => visible && !isEmpty(id));
 
   return (
@@ -153,13 +147,9 @@ export default function HomeOverview(props: {
       className="@container/home mx-auto flex w-full max-w-6xl flex-col gap-2 px-3 outline-none"
     >
       <div className="flex flex-wrap items-center gap-1">
-        <ScopeMenu
-          scope={layout.scope}
-          hasProject={props.projectRef !== null}
-          profileName={data.profileName}
-        />
+        <ScopeMenu scope={layout.scope} />
         <span className="ms-auto flex items-center gap-1">
-          <CustomizeMenu layout={layout} isEmpty={isEmpty} />
+          <CustomizeMenu layout={layout} isEmpty={isEmpty} isLoading={isLoading} />
           <Button
             size="xs"
             variant="ghost-muted"
@@ -173,11 +163,16 @@ export default function HomeOverview(props: {
       </div>
       {shown.length === 0 ? (
         data.ready ? (
-          <p className="px-2 py-2 text-xs text-muted-foreground">
-            {layout.cards.some(({ visible }) => visible)
-              ? gt`Nothing to show right now. Cards appear here when they have something in them.`
-              : gt`All cards are hidden. Choose which to show with Customize.`}
-          </p>
+          <div className="px-2 py-2 text-xs text-muted-foreground" role="status">
+            <p>
+              {!layout.cards.some(({ visible }) => visible)
+                ? gt`All cards are hidden. Choose which to show with Customize.`
+                : data.schedulesLoading
+                  ? gt`Loading scheduled tasks…`
+                  : gt`Nothing to show right now. Cards appear here when they have something in them.`}
+            </p>
+            {disconnected ? <p>{disconnected}</p> : null}
+          </div>
         ) : null
       ) : (
         <CardGrid ids={shown.map(({ id }) => id)} label={(id) => m(homeCardLabel(id))}>
@@ -187,7 +182,9 @@ export default function HomeOverview(props: {
               layout={card}
               previous={shown[index - 1]?.id}
               next={shown[index + 1]?.id}
-              {...content[card.id]}
+              count={content[card.id].count}
+              renderRow={content[card.id].renderRow}
+              footer={content[card.id].footer}
             />
           ))}
         </CardGrid>
@@ -196,17 +193,14 @@ export default function HomeOverview(props: {
   );
 }
 
-function ScopeMenu(props: {
-  readonly scope: HomeOverviewScope;
-  readonly hasProject: boolean;
-  readonly profileName: string | null;
-}) {
+function ScopeMenu(props: { readonly scope: HomeOverviewScope }) {
   const gt = useGT();
+  const selected = useUiStateStore((state) => state.sidebarProjectScopeKeys);
+  const { profiles } = useSidebarProfiles();
+  const profile = selected.length === 1 ? profiles.find(({ key }) => key === selected[0]) : null;
   const labels: Record<HomeOverviewScope, string> = {
     all: gt`All projects`,
-    sidebar: props.profileName
-      ? gt`Sidebar profile: ${{ name: props.profileName }}`
-      : gt`Same as sidebar`,
+    sidebar: profile ? gt`Sidebar profile: ${{ name: profile.name }}` : gt`Same as sidebar`,
     project: gt`Current project`,
   };
   return (
@@ -232,9 +226,7 @@ function ScopeMenu(props: {
         >
           <MenuRadioItem value="all">{labels.all}</MenuRadioItem>
           <MenuRadioItem value="sidebar">{labels.sidebar}</MenuRadioItem>
-          <MenuRadioItem value="project" disabled={!props.hasProject}>
-            {labels.project}
-          </MenuRadioItem>
+          <MenuRadioItem value="project">{labels.project}</MenuRadioItem>
         </MenuRadioGroup>
       </MenuPopup>
     </Menu>
@@ -244,6 +236,7 @@ function ScopeMenu(props: {
 function CustomizeMenu(props: {
   readonly layout: HomeOverviewLayout;
   readonly isEmpty: (id: HomeOverviewCardId) => boolean;
+  readonly isLoading: (id: HomeOverviewCardId) => boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -266,7 +259,9 @@ function CustomizeMenu(props: {
                 {m(homeCardLabel(id))}
                 {visible && props.isEmpty(id) ? (
                   <span className="ms-auto text-xs text-muted-foreground">
-                    {gt({ context: "home card with no rows, so it is not shown" })`Empty`}
+                    {props.isLoading(id)
+                      ? gt`Loading…`
+                      : gt({ context: "home card with no rows, so it is not shown" })`Empty`}
                   </span>
                 ) : null}
               </span>

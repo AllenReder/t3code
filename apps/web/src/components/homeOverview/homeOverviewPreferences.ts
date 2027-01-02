@@ -33,7 +33,7 @@ export type HomeOverviewScope = (typeof HOME_OVERVIEW_SCOPES)[number];
 
 const HOME_OVERVIEW_KEY = "t3code:home-overview:v1";
 
-// Cards are keyed by plain strings, so a card this build does not know survives a downgrade.
+// Cards are keyed by plain strings, so a newer build's card keeps its place through a downgrade.
 const StoredPreferences = Schema.Struct({
   order: Schema.optionalKey(Schema.Array(Schema.String)),
   hidden: Schema.optionalKey(Schema.Array(Schema.String)),
@@ -63,11 +63,12 @@ export interface HomeOverviewLayout {
 
 const DEFAULT_ORDER: ReadonlyArray<HomeOverviewCardId> = HOME_OVERVIEW_CARDS.map(({ id }) => id);
 
-/** Saved order first. A card it never mentions, such as one added later, follows its default neighbor. */
-function resolveOrder(saved: ReadonlyArray<string>): ReadonlyArray<HomeOverviewCardId> {
-  const order = DEFAULT_ORDER.filter((id) => saved.includes(id)).toSorted(
-    (left, right) => saved.indexOf(left) - saved.indexOf(right),
-  );
+/**
+ * Saved order first, with the cards this build does not know. A card it never mentions, such as
+ * one added later, follows its default neighbor.
+ */
+function resolveOrder(saved: ReadonlyArray<string>): ReadonlyArray<string> {
+  const order = [...new Set(saved)];
   DEFAULT_ORDER.forEach((id, index) => {
     if (order.includes(id)) return;
     const previous = DEFAULT_ORDER[index - 1];
@@ -78,7 +79,9 @@ function resolveOrder(saved: ReadonlyArray<string>): ReadonlyArray<HomeOverviewC
 
 function resolveHomeOverviewLayout(stored: StoredHomeOverview): HomeOverviewLayout {
   return {
-    cards: resolveOrder(stored.order ?? []).map((id) => {
+    cards: resolveOrder(stored.order ?? []).flatMap((saved) => {
+      const id = DEFAULT_ORDER.find((known) => known === saved);
+      if (id === undefined) return [];
       const limit = stored.limits?.[id];
       return {
         id,
