@@ -8,6 +8,7 @@ type StartViewTransition = (update: () => void | Promise<void>) => {
 
 function stubEnvironment(input: {
   mobile: boolean;
+  mouse?: boolean;
   reducedMotion?: boolean;
   startViewTransition?: StartViewTransition;
 }) {
@@ -22,7 +23,9 @@ function stubEnvironment(input: {
   };
   vi.stubGlobal("window", {
     matchMedia: (query: string) => ({
-      matches: query.includes("max-width") ? input.mobile : (input.reducedMotion ?? false),
+      matches: query.includes("reduced-motion")
+        ? (input.reducedMotion ?? false)
+        : input.mobile && !(query.includes("pointer: coarse") && input.mouse),
     }),
   });
   vi.stubGlobal("document", {
@@ -46,6 +49,7 @@ describe("runMobileComposerTransition", () => {
 
   it.each([
     { name: "desktop viewport", mobile: false, active: true },
+    { name: "narrow window with a mouse", mobile: true, mouse: true, active: true },
     { name: "reduced motion", mobile: true, reducedMotion: true, active: true },
     { name: "panel motion off", mobile: true, active: false },
     { name: "no view transition support", mobile: true, active: true, unsupported: true },

@@ -56,7 +56,7 @@ export function HomeOverviewRow(props: {
   readonly children?: ReactNode;
 }) {
   return (
-    <li className="relative px-3 py-2 text-xs text-muted-foreground hover:bg-foreground/[0.025]">
+    <li className="relative px-3 py-2 text-xs text-muted-foreground [contain-intrinsic-block-size:auto_40px] [content-visibility:auto] hover:bg-foreground/[0.025]">
       <div className="flex min-h-6 items-center gap-2">
         <span className="inline-flex size-4 shrink-0 items-center justify-center">
           {props.icon}
