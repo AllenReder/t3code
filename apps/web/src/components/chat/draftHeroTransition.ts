@@ -1,10 +1,16 @@
 import { flushSync } from "react-dom";
 
 export const DRAFT_HERO_TRANSITION_ANIMATION_ID = "t3-draft-hero-transition";
-export const DRAFT_HERO_TRANSITION_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
+// Off quickly, then a long settle, without the single-frame leaps a steeper curve makes this far.
+export const DRAFT_HERO_TRANSITION_EASING = "cubic-bezier(0.25, 0.4, 0.25, 1)";
 export const MOBILE_COMPOSER_VIEW_TRANSITION_NAME = "t3-mobile-composer";
 export const MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME = "t3-mobile-draft-headline";
 const MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY = "--mobile-composer-transition-duration";
+
+/** The composer crosses most of the window, so it gets longer than a panel sliding its own width. */
+export function draftHeroTravelDurationMs(panelAnimationDurationMs: number): number {
+  return Math.min(panelAnimationDurationMs * 2.4, 600);
+}
 
 type ComposerViewTransition = {
   readonly finished: Promise<void>;
@@ -49,7 +55,10 @@ export function runMobileComposerTransition(
   }
 
   const transitionDocument = document as ComposerViewTransitionDocument;
-  const mobileViewport = window.matchMedia?.("(max-width: 639px)").matches ?? false;
+  // Resizing the composer's snapshot runs on the main thread, which a send keeps busy. Only touch
+  // needs it, where the composer also changes shape; a narrow desktop window moves it like a wide one.
+  const mobileViewport =
+    window.matchMedia?.("(max-width: 639px) and (pointer: coarse)").matches ?? false;
   const prefersReducedMotion =
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const startViewTransition = transitionDocument.startViewTransition?.bind(transitionDocument);

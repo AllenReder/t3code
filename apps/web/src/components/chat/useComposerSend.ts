@@ -114,7 +114,7 @@ import { environmentServerConfigsAtom, serverEnvironment } from "../../state/ser
 import { useAtomCommand } from "../../state/use-atom-command";
 import { startComposerTurn, threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
-import { runMobileComposerTransition } from "./draftHeroTransition";
+import { draftHeroTravelDurationMs, runMobileComposerTransition } from "./draftHeroTransition";
 import { useClientSettingsHydrated } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { environmentPresentations } from "../../state/presentation";
@@ -1304,7 +1304,7 @@ export function useComposerSend(input: ComposerSendInput) {
         },
         {
           active: panelAnimationsActive,
-          durationMs: panelAnimationDurationMs,
+          durationMs: draftHeroTravelDurationMs(panelAnimationDurationMs),
         },
       );
       // Awaiting only a real transition keeps an inline dock in the same render as the send.

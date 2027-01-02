@@ -4514,6 +4514,7 @@ export default function ChatView(props: ChatViewProps) {
                   {isDraftHeroState ? (
                     <div className="absolute inset-x-0 bottom-full">
                       <div
+                        data-draft-hero-exit="fade"
                         // The dictation level pill floats in the same spot, so the headline steps up for it.
                         className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0 group-has-data-[chat-composer-dictation-pill]/composer-stack:pb-14"
                         style={
@@ -4841,6 +4842,7 @@ export default function ChatView(props: ChatViewProps) {
               {hasHomeOverview ? (
                 // Outside the transition group: only the composer travels when the first message goes.
                 <div
+                  data-draft-hero-exit="wipe"
                   className={cn(
                     "pointer-events-auto w-full pb-6",
                     homeOverviewFocused && "chat-composer-lane",

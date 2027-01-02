@@ -79,7 +79,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-new(root) {
 
 html[data-mobile-composer-route-transition="true"]::view-transition-group(t3-mobile-composer) {
   animation-duration: var(--mobile-composer-transition-duration);
-  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  animation-timing-function: cubic-bezier(0.25, 0.4, 0.25, 1);
 }
 
 html[data-mobile-composer-route-transition="true"]::view-transition-image-pair(t3-mobile-composer) {
