@@ -7,11 +7,67 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ProvidersEnvironment } from "./providersMatrix.ts";
 import {
   buildUsageSourceRows,
+  httpQuotaPools,
   saveUsageSource,
   usageSourceForm,
   usageSourceId,
   usageSourceView,
 } from "./usageSources.ts";
+
+it("keeps repeated HTTP accounts and windows distinct without deriving pace from text", () => {
+  const checkedAt = "2026-01-01T00:00:00Z";
+  const window = {
+    id: "5h",
+    kind: "other",
+    label: "5h remaining",
+    usedPercent: 10,
+    resetsAt: "2026-01-01T04:00:00Z",
+  } as const;
+  const account = {
+    id: "private",
+    label: "Team",
+    windows: [window, { ...window, label: "Credits", usedPercent: 90 }],
+  };
+  const [source] = httpQuotaPools(
+    new Map([
+      [
+        EnvironmentId.make("local"),
+        {
+          entry: { target: { label: "Local" } },
+          serverConfig: {
+            providers: [],
+            usageLimitSources: [
+              {
+                id: usageSourceId("https://quota.test", {}, "http"),
+                kind: "http",
+                label: "Gateway",
+                checkedAt,
+                accounts: [],
+                quotaAccounts: [account, account],
+              },
+            ],
+          },
+        },
+      ],
+    ]),
+    Date.parse(checkedAt),
+  );
+  const pools = source!.pools;
+  expect(pools.map((pool) => pool.accounts[0]!.displayName)).toEqual(["Team (1)", "Team (2)"]);
+  expect(pools[0]!.accounts[0]!.key).not.toBe(pools[1]!.accounts[0]!.key);
+  expect(
+    pools[0]!.windows.map((w) => [
+      w.label,
+      w.remainingPercent,
+      w.members[0]!.window.usedPercent,
+      w.pace,
+      w.resets[0]?.at,
+    ]),
+  ).toEqual([
+    ["5h remaining", 90, 10, null, Date.parse(window.resetsAt)],
+    ["Credits", 10, 90, null, Date.parse(window.resetsAt)],
+  ]);
+});
 
 describe("adding usage limit sources", () => {
   it.each([["http://proxy.test:8318/hub-a", "http://proxy.test:8318/hub-b"]])(
