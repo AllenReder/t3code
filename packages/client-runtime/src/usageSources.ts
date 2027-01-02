@@ -1,4 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
+  collectHttpQuotaSources,
+  collectLimitPools,
+  type LimitPresentations,
+} from "@t3tools/shared/usageLimits";
 import type { ServerSettings, UsageLimitSourceConfig } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { parseUrl } from "@t3tools/shared/url";
@@ -33,6 +39,57 @@ import type { AtomCommandResult } from "./state/runtime.ts";
 
 type UsageSources = ServerSettings["usageLimitSources"];
 export type UsageSourceKind = UsageLimitSourceConfig["kind"];
+
+function nextOrdinal(counts: Map<string, number>, key: string) {
+  const ordinal = (counts.get(key) ?? 0) + 1;
+  counts.set(key, ordinal);
+  return ordinal;
+}
+
+export function httpQuotaPools(presentations: LimitPresentations, now: number) {
+  return collectHttpQuotaSources(presentations).map((source) => {
+    const accounts = source.quotaAccounts ?? [];
+    const labelCounts = new Map<string, number>();
+    for (const account of accounts) nextOrdinal(labelCounts, account.label);
+    const labels = new Map<string, number>();
+    const ids = new Map<string, number>();
+    // HTTP v1 allows repeated IDs. Keep each quota independent even when names also match.
+    const pools = accounts.flatMap((account) => {
+      const windowIds = new Map<string, number>();
+      const displayName =
+        labelCounts.get(account.label) === 1
+          ? account.label
+          : `${account.label} (${nextOrdinal(labels, account.label)})`;
+      return collectLimitPools(
+        [
+          {
+            key: JSON.stringify(["http", source.key, account.id, nextOrdinal(ids, account.id)]),
+            driver: ProviderDriverKind.make("http"),
+            displayName,
+            email: undefined,
+            plan: undefined,
+            accentColor: undefined,
+            environments: [],
+            sourceLabel: source.label,
+            redeem: null,
+            limits: {
+              checkedAt: source.checkedAt,
+              windows: account.windows.map((window) => ({
+                ...window,
+                id: JSON.stringify([
+                  window.id,
+                  nextOrdinal(windowIds, `${window.kind}:${window.id}`),
+                ]),
+              })),
+            },
+          },
+        ],
+        now,
+      );
+    });
+    return { key: source.key, label: source.label, pools };
+  });
+}
 
 export const usageSourceKindLabel = (kind: UsageSourceKind, resolve: M = mSource): string =>
   kind === "http" ? resolve(msg("HTTP quota source")) : resolve(msg("CLIProxyAPI hub"));

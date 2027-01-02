@@ -1,6 +1,6 @@
+import { httpQuotaPools } from "@t3tools/client-runtime/usage-sources";
 import {
   CHATGPT_USAGE_URL,
-  collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
   displayLimitWindows,
@@ -198,6 +198,9 @@ function SegmentPopover({
             {account.displayName ?? providerClients.get(account.driver)?.label ?? account.driver}
           </span>
         </span>
+        {account.driver === "http" ? (
+          <span className="break-words text-muted-foreground">{window.label}</span>
+        ) : null}
         {account.email ? (
           <RedactedSensitiveText
             value={account.email}
@@ -421,6 +424,7 @@ function SegmentTriggers({
   const name =
     account.displayName ?? (account.email ? accountInitials(account.email) : account.driver);
   const segmentLabel = [
+    account.driver === "http" ? window.label : null,
     showUsed
       ? gt`${{ name }}: ${{ used: displayed }}% used`
       : gt`${{ name }}: ${{ remaining }}% left`,
@@ -563,17 +567,25 @@ function SegmentTriggers({
           ) : null}
         </div>
       </PopoverTrigger>
-      <LegendRow payload={payload} color={color} now={now} index={index} />
+      <LegendRow
+        segmentLabel={segmentLabel}
+        payload={payload}
+        color={color}
+        now={now}
+        index={index}
+      />
     </>
   );
 }
 
 function LegendRow({
+  segmentLabel,
   payload,
   color,
   now,
   index,
 }: {
+  readonly segmentLabel: string;
   readonly payload: SegmentPayload;
   readonly color: string;
   readonly now: number;
@@ -593,6 +605,7 @@ function LegendRow({
       payload={payload}
       style={{ gridColumn: "1 / -1", gridRow: index + 1 }}
       render={<Button variant="ghost" size="compact" />}
+      aria-label={account.driver === "http" ? segmentLabel : undefined}
       className="min-w-0 @2xl/pool:hidden"
     >
       <span className="relative inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-3xs leading-none font-semibold text-foreground/80 tabular-nums">
@@ -705,7 +718,9 @@ function PoolWindowCard({
     <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="flex flex-col gap-1">
         {label !== null ? (
-          <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
+          <span className="text-sm font-medium break-words text-foreground">
+            {label ?? pool.label}
+          </span>
         ) : null}
         <span className="flex items-baseline gap-2">
           <span className="text-3xl font-semibold text-foreground tabular-nums">
@@ -854,13 +869,11 @@ export function UsageLimitsPooled({
   readonly presentations: LimitPresentations;
   readonly now: number;
 }) {
-  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
-  const gt = useGT();
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  const quotaSources = collectHttpQuotaSources(presentations);
+  const quotaSources = httpQuotaPools(presentations, now);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
   const unplacedLinks = externalLinks.filter(
@@ -886,6 +899,27 @@ export function UsageLimitsPooled({
             />
           </Fragment>
         ))}
+        {quotaSources.map((source) => (
+          <section key={source.key} className="flex flex-col gap-4">
+            <h2 className="text-sm font-medium break-words">{source.label}</h2>
+            {source.pools.map((pool) => {
+              const account = pool.accounts[0]!;
+              return (
+                <div key={account.key} className="flex flex-col gap-3">
+                  <h3 className="text-sm font-medium break-words">{account.displayName}</h3>
+                  {pool.windows.map((window) => (
+                    <PoolWindowCard
+                      key={`${window.kind}:${window.id}`}
+                      pool={window}
+                      color={barColor(pool.driver)}
+                      now={now}
+                    />
+                  ))}
+                </div>
+              );
+            })}
+          </section>
+        ))}
       </SegmentPopoverContext>
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>
@@ -894,41 +928,13 @@ export function UsageLimitsPooled({
               handle={segmentPopover}
               actions={segmentPopoverActions}
               payload={payload}
-              pools={pools}
+              pools={[...pools, ...quotaSources.flatMap((source) => source.pools)]}
               presentations={presentations}
               now={now}
             />
           ) : null
         }
       </Popover>
-      {quotaSources.map((source) => (
-        <section key={source.key} className="space-y-3 rounded-xl border p-4">
-          <h2 className="text-sm font-medium">{source.label}</h2>
-          {source.quotaAccounts?.map((account) => (
-            <div key={account.id} className="space-y-1">
-              <h3 className="text-sm font-medium">{account.label}</h3>
-              {account.windows.map((window) => {
-                const remaining = remainingPercent(window);
-                const reset = formatResetsIn(window, now, m);
-                return (
-                  <div
-                    key={window.id}
-                    className="flex justify-between gap-3 text-sm text-muted-foreground"
-                  >
-                    <span>{window.label}</span>
-                    <span>
-                      {showUsed
-                        ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
-                        : gt`${{ remaining }}% left`}
-                      {reset ? ` · ${reset}` : ""}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </section>
-      ))}
       {unplacedLinks.map((link) => (
         <section
           key={`${link.driver}:${link.url}`}
