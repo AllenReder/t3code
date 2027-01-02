@@ -3203,8 +3203,9 @@ code {
   }
   /* A docked details panel covers the canvas edge, so the scroller (and its scrollbar) ends at the
      panel. Whatever of the panel's width the end padding cannot give back is taken from both
-     sides, so the centered lane stays where it was. */
-  [data-chat-canvas] .messages-timeline-scroll {
+     sides, so the centered lane stays where it was. On the new-thread page only the composer is in
+     that lane; the cards below it use the scroller's full width. */
+  [data-chat-canvas] :is(.messages-timeline-scroll, .home-overview-scroll) {
     --timeline-lane-padding: 0.75rem;
     --timeline-padding-end: calc(
       var(--timeline-lane-padding) + var(--chat-lane-inset-end, 0px) -
@@ -3215,11 +3216,23 @@ code {
       var(--chat-details-dock-width, 0px) - var(--timeline-padding-end)
     );
     margin-inline-end: var(--chat-details-dock-width, 0px);
+  }
+  [data-chat-canvas] .messages-timeline-scroll,
+  [data-chat-canvas] .home-overview-scroll > .chat-composer-lane {
     padding-inline-start: calc(
       var(--timeline-lane-padding) + var(--chat-lane-inset-start, 0px) -
         var(--chat-timeline-gutter, 0px) + var(--timeline-dock-overlap)
     );
     padding-inline-end: max(0px, var(--timeline-padding-end) - var(--chat-details-dock-width, 0px));
+  }
+  .home-overview-scroll {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  /* No timeline is mounted here to measure the gutter from. Touch browsers mostly have none. */
+  @media (pointer: fine) {
+    .home-overview-scroll {
+      --chat-timeline-gutter: var(--app-scrollbar-width);
+    }
   }
   /* The chat lane's left edge, for a wide HTML preview that slides with the docked details panel.
      100cqw is the canvas width: the scroller's parent is the size container. */
@@ -3257,6 +3270,7 @@ code {
     )
     > *,
   .messages-timeline-scroll > :not([data-timeline-minimap-portal]),
+  .home-overview-scroll > :not(.chat-composer-lane),
   [data-timeline-minimap-portal] > * > * {
     --chat-lane-inset-start: initial;
     --chat-lane-inset-end: initial;
@@ -3296,7 +3310,7 @@ code {
       );
       padding-inline-end: calc(env(safe-area-inset-right) + 3rem + var(--chat-lane-inset-end, 0px));
     }
-    [data-chat-canvas] .messages-timeline-scroll {
+    [data-chat-canvas] :is(.messages-timeline-scroll, .home-overview-scroll) {
       --timeline-lane-padding: 3rem;
     }
   }

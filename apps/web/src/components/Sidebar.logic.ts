@@ -1262,6 +1262,16 @@ export function resolveWorkingStartedAt(
   return resolveThreadWorkingStartedAt(thread);
 }
 
+/**
+ * Whether a proposed plan waits for the user. The server never clears a plan that was answered in
+ * prose, so leaving Plan mode is what tells an answered one apart.
+ */
+export const hasPlanReadyPrompt = (thread: ThreadStatusInput) =>
+  !thread.hasPendingUserInput &&
+  thread.interactionMode === "plan" &&
+  isLatestRunSettled(thread.latestRun, thread.runtime) &&
+  thread.hasActionableProposedPlan;
+
 export function resolveThreadStatusPill(input: {
   thread: ThreadStatusInput;
 }): ThreadStatusPill | null {
@@ -1355,12 +1365,7 @@ export function resolveThreadStatusPill(input: {
 
   if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return waiting;
 
-  const hasPlanReadyPrompt =
-    !thread.hasPendingUserInput &&
-    thread.interactionMode === "plan" &&
-    isLatestRunSettled(thread.latestRun, thread.runtime) &&
-    thread.hasActionableProposedPlan;
-  if (hasPlanReadyPrompt) {
+  if (hasPlanReadyPrompt(thread)) {
     return {
       label: msg("Plan Ready"),
       colorClass: "text-violet-600 dark:text-violet-300/90",
